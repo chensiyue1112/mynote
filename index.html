@@ -1,0 +1,1148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>共享便签</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="共享便签">
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a21;
+    --line: #242a34;
+    --fg: #e6e9ef;
+    --muted: #8b94a6;
+    --accent: #4c8dff;
+    --ok: #3ecf8e;
+    --warn: #f5a524;
+    --err: #f2555a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo {
+    width: 34px; height: 34px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 10px;
+    background: linear-gradient(140deg, rgba(76,141,255,.22), rgba(62,207,142,.18));
+    color: var(--accent);
+    font-size: 18px;
+  }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  #hint { margin: 0; font-size: 11px; color: var(--muted); }
+
+  .actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .pill.ok { color: var(--ok); border-color: rgba(62,207,142,.35); }
+  .pill.ok i { background: var(--ok); }
+  .pill.dirty { color: var(--warn); border-color: rgba(245,165,36,.35); }
+  .pill.dirty i { background: var(--warn); }
+  .pill.saving { color: var(--accent); border-color: rgba(76,141,255,.35); }
+  .pill.saving i { background: var(--accent); animation: pulse 1s infinite; }
+  .pill.warn { color: var(--warn); border-color: rgba(245,165,36,.45); }
+  .pill.warn i { background: var(--warn); }
+  .pill.err { color: var(--err); border-color: rgba(242,85,90,.4); }
+  .pill.err i { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: #1c222b;
+    color: var(--fg);
+    padding: 7px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: #3a4352; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: .6; cursor: default; }
+
+  .banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    background: rgba(245,165,36,.12);
+    border-bottom: 1px solid rgba(245,165,36,.3);
+    color: #f7c46c;
+    font-size: 13px;
+  }
+  .banner[hidden] { display: none; }
+  .banner span { flex: 1 1 220px; }
+  .banner-actions { display: flex; gap: 8px; }
+  .banner-actions[hidden] { display: none; }
+
+  #doc {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 16px 16px 24px;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: transparent;
+    color: var(--fg);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    caret-color: var(--accent);
+  }
+  #doc::placeholder { color: #5b6475; }
+  #doc[readonly] { color: var(--muted); }
+
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom)) 14px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .foot-right { display: flex; align-items: center; gap: 12px; flex: none; }
+  .linkbtn {
+    appearance: none;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .linkbtn:hover { color: var(--fg); }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(9, 11, 15, .78);
+    backdrop-filter: blur(6px);
+  }
+  .overlay[hidden] { display: none; }
+  .card {
+    width: 100%;
+    max-width: 360px;
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .card code { background: #0f1319; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+  .card a { color: var(--accent); }
+  .card input {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #0f1319;
+    color: var(--fg);
+    font-size: 16px;
+    outline: none;
+    margin-bottom: 10px;
+  }
+  .card input:focus { border-color: var(--accent); }
+  .card input[hidden] { display: none; }
+  .card .btn { width: 100%; margin-top: 12px; padding: 11px; font-size: 14px; }
+  .card .row { display: flex; gap: 8px; margin-top: 12px; }
+  .card .row .btn { width: auto; flex: 1; margin-top: 0; padding: 10px; }
+  #loginErr, #cryptoErr { margin: 10px 0 0; color: var(--err); font-size: 12px; min-height: 1em; }
+</style>
+</head>
+<body>
+  <div id="login" class="overlay" hidden>
+    <form id="loginForm" class="card">
+      <h2>需要 GitHub Token</h2>
+      <p>
+        Token 只保存在本机浏览器，需要 <code>phone-pc-sync-data</code> 仓库的
+        <b>Contents: Read and write</b> 权限。
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">创建 Token</a>
+      </p>
+      <input id="token" type="password" autocomplete="off" placeholder="github_pat_..." required>
+      <button id="loginOk" class="btn primary" type="submit">进入</button>
+      <p id="loginErr"></p>
+    </form>
+  </div>
+
+  <div id="crypto" class="overlay" hidden>
+    <form id="cryptoForm" class="card">
+      <h2 id="cryptoTitle">设置加密口令</h2>
+      <p id="cryptoDesc"></p>
+      <input id="cryptoPass" type="password" autocomplete="new-password" placeholder="加密口令" required>
+      <input id="cryptoPass2" type="password" autocomplete="new-password" placeholder="再输入一次" required>
+      <div class="row">
+        <button id="cryptoCancel" class="btn" type="button">取消</button>
+        <button id="cryptoOk" class="btn primary" type="submit">确定</button>
+      </div>
+      <p id="cryptoErr"></p>
+    </form>
+  </div>
+
+  <header>
+    <div class="brand">
+      <span class="logo">⇄</span>
+      <div>
+        <h1>共享便签</h1>
+        <p id="hint">手机 ⇄ 电脑 · GitHub</p>
+      </div>
+    </div>
+    <div class="actions">
+      <span id="pill" class="pill"><i></i><span id="pillText">连接中</span></span>
+      <button id="syncNow" class="btn ghost" type="button">同步</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden>
+    <span id="bannerText"></span>
+    <div id="bannerActions" class="banner-actions">
+      <button id="adoptRemote" class="btn" type="button">采用远端</button>
+      <button id="overwrite" class="btn primary" type="button">用本机覆盖</button>
+    </div>
+  </div>
+
+  <textarea id="doc" spellcheck="false" autocomplete="off" placeholder="在这里输入，另一端稍后会自动看到…"></textarea>
+
+  <footer>
+    <span id="meta">连接中…</span>
+    <div class="foot-right">
+      <button id="cryptoBtn" class="linkbtn" type="button">加密：关</button>
+      <button id="logoutBtn" class="linkbtn" type="button">退出</button>
+      <span id="count"></span>
+    </div>
+  </footer>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (sel) => document.querySelector(sel);
+
+  const ta = $("#doc");
+  const pill = $("#pill");
+  const pillText = $("#pillText");
+  const banner = $("#banner");
+  const bannerText = $("#bannerText");
+  const bannerActions = $("#bannerActions");
+  const meta = $("#meta");
+  const count = $("#count");
+  const login = $("#login");
+  const loginForm = $("#loginForm");
+  const loginErr = $("#loginErr");
+  const loginOk = $("#loginOk");
+  const tokenInput = $("#token");
+  const cryptoModal = $("#crypto");
+  const cryptoForm = $("#cryptoForm");
+  const cryptoTitle = $("#cryptoTitle");
+  const cryptoDesc = $("#cryptoDesc");
+  const cryptoPass = $("#cryptoPass");
+  const cryptoPass2 = $("#cryptoPass2");
+  const cryptoErr = $("#cryptoErr");
+  const cryptoCancel = $("#cryptoCancel");
+  const cryptoOk = $("#cryptoOk");
+  const cryptoBtn = $("#cryptoBtn");
+  const logoutBtn = $("#logoutBtn");
+
+  /* ---------- 配置 ---------- */
+
+  const GH = {
+    owner: "chensiyue1112",
+    repo: "phone-pc-sync-data",
+    path: "doc.json",
+    branch: "main",
+  };
+
+  const POLL_MS = 20000;
+  const SAVE_DEBOUNCE = 3000;
+  const MAX_CHARS = 300000;
+  const ENC_PREFIX = "ENC1:";
+  const KEY_STORE = "sync_e2e";
+  const TOKEN_STORE = "sync_gh_token";
+  const MIN_PASS_LEN = 6;
+  const DEFAULT_PLACEHOLDER = ta.getAttribute("placeholder");
+
+  const state = {
+    rev: -1,
+    saved: "",
+    timer: 0,
+    saving: false,
+    again: false,
+    conflict: null,
+    loaded: false,
+    locked: false,
+    encrypted: false,
+    key: null,
+    salt: null,
+    pending: null,
+    token: null,
+    repoChecked: false,
+  };
+
+  let cryptoMode = "set";
+
+  const textEnc = new TextEncoder();
+  const textDec = new TextDecoder();
+
+  const fmt = (ts) => {
+    if (!ts) return "--:--:--";
+    return new Date(ts).toLocaleTimeString("zh-CN", { hour12: false });
+  };
+
+  function setStatus(kind, text) {
+    pill.className = "pill " + kind;
+    pillText.textContent = text;
+  }
+
+  function updateCount() {
+    count.textContent = ta.value.length ? ta.value.length + " 字" : "";
+  }
+
+  function isDirty() {
+    return ta.value !== state.saved;
+  }
+
+  function showBanner(text) {
+    bannerText.textContent = text;
+    banner.hidden = false;
+  }
+
+  function hideBanner() {
+    banner.hidden = true;
+  }
+
+  /* ---------- GitHub 存储 ---------- */
+
+  function ghHeaders() {
+    return {
+      accept: "application/vnd.github+json",
+      authorization: "Bearer " + state.token,
+      "x-github-api-version": "2022-11-28",
+    };
+  }
+
+  function utf8ToB64(str) {
+    const bytes = textEnc.encode(str);
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function b64ToUtf8(b64) {
+    const bin = atob(String(b64).replace(/\s/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return textDec.decode(bytes);
+  }
+
+  async function ghCheckRepo() {
+    const res = await fetch(
+      "https://api.github.com/repos/" + GH.owner + "/" + GH.repo,
+      { headers: ghHeaders(), cache: "no-store" },
+    );
+    if (res.status === 401) throw { status: 401 };
+    if (res.status === 404) throw { status: 404 };
+    if (res.status === 403) throw { status: 403 };
+    if (!res.ok) throw { status: res.status };
+
+    const json = await res.json().catch(() => ({}));
+    if (json.default_branch) GH.branch = json.default_branch;
+  }
+
+  async function ghRead() {
+    const url =
+      "https://api.github.com/repos/" + GH.owner + "/" + GH.repo +
+      "/contents/" + GH.path + "?ref=" + encodeURIComponent(GH.branch);
+    const res = await fetch(url, { headers: ghHeaders(), cache: "no-store" });
+
+    if (res.status === 401) throw { status: 401 };
+    if (res.status === 403) throw { status: 403 };
+    if (res.status === 404) {
+      return { text: "", rev: 0, updatedAt: 0, sha: null };
+    }
+    if (!res.ok) throw { status: res.status };
+
+    const json = await res.json();
+    if (json.encoding === "none" || !json.content) throw { status: 413 };
+
+    let doc;
+    try {
+      doc = JSON.parse(b64ToUtf8(json.content));
+    } catch (err) {
+      doc = { text: b64ToUtf8(json.content), rev: 0, updatedAt: 0 };
+    }
+
+    return {
+      text: typeof doc.text === "string" ? doc.text : "",
+      rev: Number(doc.rev) || 0,
+      updatedAt: Number(doc.updatedAt) || 0,
+      sha: json.sha,
+    };
+  }
+
+  async function ghWrite(text, rev, force) {
+    const attempts = force ? 2 : 1;
+
+    for (let i = 0; i < attempts; i++) {
+      const current = await ghRead();
+      if (!force && current.rev !== rev) {
+        throw { status: 409, doc: current };
+      }
+
+      const next = { text, rev: current.rev + 1, updatedAt: Date.now() };
+      const body = {
+        message: "sync rev " + next.rev,
+        content: utf8ToB64(JSON.stringify(next)),
+        branch: GH.branch,
+      };
+      if (current.sha) body.sha = current.sha;
+
+      const res = await fetch(
+        "https://api.github.com/repos/" + GH.owner + "/" + GH.repo +
+          "/contents/" + GH.path,
+        {
+          method: "PUT",
+          headers: { ...ghHeaders(), "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+
+      if (res.status === 401) throw { status: 401 };
+      if (res.status === 403) throw { status: 403 };
+
+      if (res.status === 409 || res.status === 422) {
+        if (force && i + 1 < attempts) continue;
+        throw { status: 409, doc: await ghRead() };
+      }
+      if (!res.ok) {
+        let message = "";
+        try {
+          message = (await res.json()).message || "";
+        } catch (err) {
+          /* ignore */
+        }
+        throw { status: res.status, message };
+      }
+
+      const json = await res.json();
+      return { ...next, sha: (json.content && json.content.sha) || current.sha };
+    }
+  }
+
+  /* ---------- 加密（WebCrypto，仅在本机进行） ---------- */
+
+  function hasWebCrypto() {
+    return window.isSecureContext && !!(window.crypto && window.crypto.subtle);
+  }
+
+  function bytesToB64(bytes) {
+    const arr = new Uint8Array(bytes);
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < arr.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function b64ToBytes(str) {
+    const bin = atob(str);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function deriveKey(pass, salt) {
+    const base = await crypto.subtle.importKey(
+      "raw",
+      textEnc.encode(pass),
+      "PBKDF2",
+      false,
+      ["deriveKey"],
+    );
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      true,
+      ["encrypt", "decrypt"],
+    );
+  }
+
+  async function persistKey() {
+    const raw = new Uint8Array(await crypto.subtle.exportKey("raw", state.key));
+    localStorage.setItem(
+      KEY_STORE,
+      JSON.stringify({ k: bytesToB64(raw), s: bytesToB64(state.salt) }),
+    );
+  }
+
+  function clearStoredKey() {
+    try {
+      localStorage.removeItem(KEY_STORE);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  async function restoreKey() {
+    if (!hasWebCrypto()) return;
+    try {
+      const stored = localStorage.getItem(KEY_STORE);
+      if (!stored) return;
+      const parsed = JSON.parse(stored);
+      state.key = await crypto.subtle.importKey(
+        "raw",
+        b64ToBytes(parsed.k),
+        "AES-GCM",
+        true,
+        ["encrypt", "decrypt"],
+      );
+      state.salt = b64ToBytes(parsed.s);
+    } catch (err) {
+      state.key = null;
+      state.salt = null;
+      clearStoredKey();
+    }
+  }
+
+  function parseEnvelope(wire) {
+    if (!wire.startsWith(ENC_PREFIX)) return null;
+    const parts = wire.slice(ENC_PREFIX.length).split(".");
+    if (parts.length !== 3) throw new Error("bad_envelope");
+    return {
+      salt: b64ToBytes(parts[0]),
+      iv: b64ToBytes(parts[1]),
+      data: b64ToBytes(parts[2]),
+    };
+  }
+
+  async function encryptText(plain) {
+    if (!state.key || !state.salt) throw new Error("no_key");
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipher = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      state.key,
+      textEnc.encode(plain),
+    );
+    return ENC_PREFIX + [bytesToB64(state.salt), bytesToB64(iv), bytesToB64(cipher)].join(".");
+  }
+
+  async function decryptWithKey(key, envelope) {
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: envelope.iv },
+      key,
+      envelope.data,
+    );
+    return textDec.decode(plain);
+  }
+
+  function updateCryptoBtn() {
+    cryptoBtn.textContent = state.locked ? "解锁" : state.encrypted ? "加密：开" : "加密：关";
+  }
+
+  async function wireToPlain(wire, doc) {
+    const envelope = parseEnvelope(wire);
+
+    if (!envelope) {
+      state.encrypted = false;
+      state.locked = false;
+      updateCryptoBtn();
+      return wire;
+    }
+
+    state.encrypted = true;
+    if (!state.key) {
+      lockDoc(doc || { text: wire, rev: state.rev, updatedAt: 0 });
+      throw new Error("locked");
+    }
+
+    try {
+      return await decryptWithKey(state.key, envelope);
+    } catch (err) {
+      state.key = null;
+      state.salt = null;
+      clearStoredKey();
+      lockDoc(doc || { text: wire, rev: state.rev, updatedAt: 0 });
+      throw new Error("locked");
+    }
+  }
+
+  function lockDoc(doc) {
+    state.locked = true;
+    state.encrypted = true;
+    state.pending = doc;
+    ta.readOnly = true;
+    ta.placeholder = "内容已加密，输入口令后查看";
+    updateCryptoBtn();
+    setStatus("warn", "待解锁");
+    openCrypto("unlock");
+  }
+
+  async function applyPending() {
+    const doc = state.pending;
+    if (!doc) return;
+    const envelope = parseEnvelope(doc.text);
+    const plain = await decryptWithKey(state.key, envelope);
+
+    state.pending = null;
+    state.locked = false;
+    state.encrypted = true;
+    state.rev = doc.rev;
+    state.saved = plain;
+    state.conflict = null;
+    ta.readOnly = false;
+    ta.placeholder = DEFAULT_PLACEHOLDER;
+    ta.value = plain;
+    hideBanner();
+    updateCount();
+    meta.textContent = "#" + doc.rev + " · 已解锁 " + fmt(doc.updatedAt);
+    setStatus("ok", "已同步");
+    state.loaded = true;
+    updateCryptoBtn();
+  }
+
+  function openCrypto(mode) {
+    cryptoMode = mode;
+    cryptoPass.value = "";
+    cryptoPass2.value = "";
+    cryptoErr.textContent = "";
+    cryptoPass2.hidden = mode !== "set";
+    cryptoPass2.required = mode === "set";
+    cryptoTitle.textContent = mode === "set" ? "设置加密口令" : "解锁内容";
+    cryptoDesc.textContent =
+      mode === "set"
+        ? "内容会先在浏览器里加密再上传，GitHub 只保存密文。口令无法找回，请务必记牢。"
+        : "这段内容已加密。请输入加密口令，口令只在本机使用，不会发送给 GitHub。";
+    cryptoCancel.textContent = mode === "unlock" ? "稍后" : "取消";
+    cryptoOk.textContent = mode === "set" ? "启用加密" : "解锁";
+    cryptoModal.hidden = false;
+    cryptoPass.focus();
+  }
+
+  function closeCrypto() {
+    cryptoModal.hidden = true;
+    cryptoPass.value = "";
+    cryptoPass2.value = "";
+    cryptoErr.textContent = "";
+  }
+
+  async function enableEncryption(pass) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey(pass, salt);
+
+    state.key = key;
+    state.salt = salt;
+    state.encrypted = true;
+    updateCryptoBtn();
+    await persistKey();
+
+    const ok = await save({ force: true });
+    if (!ok) setStatus("warn", "加密已启用，尚未同步");
+  }
+
+  async function disableEncryption() {
+    const previous = { key: state.key, salt: state.salt, encrypted: state.encrypted };
+    state.encrypted = false;
+    const ok = await save({ force: true });
+    if (!ok) {
+      state.encrypted = previous.encrypted;
+      state.key = previous.key;
+      state.salt = previous.salt;
+      updateCryptoBtn();
+      return false;
+    }
+    state.key = null;
+    state.salt = null;
+    clearStoredKey();
+    updateCryptoBtn();
+    return true;
+  }
+
+  /* ---------- 保存 ---------- */
+
+  async function save(opts = {}) {
+    const force = opts.force === true;
+
+    if (state.locked || !state.token) return false;
+    if (state.saving) {
+      state.again = true;
+      return false;
+    }
+    if (!force && ta.value === state.saved) {
+      setStatus("ok", "已同步");
+      return true;
+    }
+
+    const sent = ta.value;
+    if (sent.length > MAX_CHARS) {
+      setStatus("err", "内容过长");
+      return false;
+    }
+
+    state.saving = true;
+    setStatus("saving", "保存中");
+
+    try {
+      let wire = sent;
+      if (state.encrypted) {
+        if (!state.key) {
+          setStatus("err", "未解锁");
+          return false;
+        }
+        wire = await encryptText(sent);
+      }
+
+      const doc = await ghWrite(wire, state.rev, force);
+
+      state.rev = doc.rev;
+      state.saved = sent;
+      state.conflict = null;
+      hideBanner();
+      meta.textContent = "#" + doc.rev + " · 保存于 " + fmt(doc.updatedAt);
+
+      if (isDirty()) {
+        setStatus("dirty", "未保存");
+        scheduleSave();
+      } else {
+        setStatus("ok", "已同步");
+      }
+      return true;
+    } catch (err) {
+      if (err.status === 401) {
+        forgetToken();
+        showLogin("Token 无效或已过期，请重新输入");
+      } else if (err.status === 409 && err.doc) {
+        state.conflict = err.doc;
+        showBanner("另一端已更新到 #" + err.doc.rev + "（" + fmt(err.doc.updatedAt) + "），请选择保留哪一份。");
+        setStatus("warn", "有冲突");
+      } else if (err.status === 403) {
+        setStatus("err", "GitHub 限流");
+      } else if (err.status === 413 || err.status === 422) {
+        setStatus("err", "内容过大");
+      } else {
+        setStatus("err", navigator.onLine ? "保存失败" : "离线");
+      }
+      return false;
+    } finally {
+      state.saving = false;
+      if (state.again) {
+        state.again = false;
+        save();
+      }
+    }
+  }
+
+  function scheduleSave() {
+    clearTimeout(state.timer);
+    if (state.locked || !isDirty()) return;
+    setStatus("dirty", "未保存");
+    state.timer = setTimeout(() => save(), SAVE_DEBOUNCE);
+  }
+
+  /* ---------- 拉取 ---------- */
+
+  async function applyRemote(doc, source) {
+    let plain;
+    try {
+      plain = await wireToPlain(doc.text, doc);
+    } catch (err) {
+      return;
+    }
+
+    const scrollTop = ta.scrollTop;
+    if (ta.value !== plain) {
+      ta.value = plain;
+      ta.scrollTop = scrollTop;
+    }
+    state.rev = doc.rev;
+    state.saved = plain;
+    state.conflict = null;
+    hideBanner();
+    updateCount();
+    meta.textContent = "#" + doc.rev + " · " + (source || "远端") + " " + fmt(doc.updatedAt);
+    setStatus("ok", "已同步");
+  }
+
+  async function poll() {
+    if (!state.loaded || state.saving || state.locked || !state.token) return;
+
+    try {
+      const doc = await ghRead();
+      if (doc.rev <= state.rev) return;
+
+      if (isDirty()) {
+        state.conflict = doc;
+        showBanner("另一端已更新到 #" + doc.rev + "（" + fmt(doc.updatedAt) + "），但你这里有未保存的修改。");
+        setStatus("warn", "有冲突");
+      } else {
+        await applyRemote(doc, "远端");
+      }
+    } catch (err) {
+      if (err.message === "locked") return;
+      if (err.status === 401) {
+        forgetToken();
+        showLogin("登录已失效，请重新输入 Token");
+        return;
+      }
+      if (err.status === 403) {
+        setStatus("err", "GitHub 限流");
+        return;
+      }
+      setStatus("err", navigator.onLine ? "连接失败" : "离线");
+    }
+  }
+
+  /* ---------- 登录 / 加载 ---------- */
+
+  function forgetToken() {
+    state.token = null;
+    state.repoChecked = false;
+    try {
+      localStorage.removeItem(TOKEN_STORE);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function showLogin(message) {
+    state.loaded = false;
+    login.hidden = false;
+    loginErr.textContent = message || "";
+    if (document.activeElement !== tokenInput) tokenInput.focus();
+  }
+
+  async function applyLoadedDoc(doc) {
+    const plain = await wireToPlain(doc, doc);
+    ta.value = plain;
+    state.rev = doc.rev;
+    state.saved = plain;
+    state.loaded = true;
+    state.conflict = null;
+    hideBanner();
+    updateCount();
+    meta.textContent = "#" + doc.rev + " · 载入于 " + fmt(doc.updatedAt);
+    setStatus("ok", "已同步");
+    updateCryptoBtn();
+  }
+
+  async function load() {
+    if (!state.token) {
+      showLogin();
+      return;
+    }
+
+    setStatus("saving", "连接中");
+    try {
+      if (!state.repoChecked) {
+        await ghCheckRepo();
+        state.repoChecked = true;
+      }
+      const doc = await ghRead();
+      await applyLoadedDoc(doc);
+    } catch (err) {
+      if (err.message === "locked") return;
+      if (err.status === 401) {
+        forgetToken();
+        showLogin("Token 无效或已过期，请重新输入");
+        return;
+      }
+      if (err.status === 404) {
+        forgetToken();
+        showLogin("找不到仓库 " + GH.repo + "，或 Token 没有权限");
+        return;
+      }
+      if (err.status === 403) {
+        setStatus("err", "GitHub 限流");
+        return;
+      }
+      setStatus("err", navigator.onLine ? "连接失败" : "离线");
+      setTimeout(load, 5000);
+    }
+  }
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    loginErr.textContent = "";
+
+    const token = tokenInput.value.trim();
+    if (!token) {
+      loginErr.textContent = "请输入 Token";
+      return;
+    }
+
+    loginOk.disabled = true;
+    state.token = token;
+    state.repoChecked = false;
+
+    try {
+      await ghCheckRepo();
+      state.repoChecked = true;
+      const doc = await ghRead();
+
+      try {
+        localStorage.setItem(TOKEN_STORE, token);
+      } catch (err) {
+        /* ignore */
+      }
+
+      login.hidden = true;
+      tokenInput.value = "";
+      await applyLoadedDoc(doc);
+    } catch (err) {
+      state.token = null;
+      state.repoChecked = false;
+      if (err.status === 401) {
+        loginErr.textContent = "Token 无效或已过期";
+      } else if (err.status === 404) {
+        loginErr.textContent = "找不到仓库 " + GH.repo + "，或 Token 没有权限";
+      } else if (err.status === 403) {
+        loginErr.textContent = "GitHub 接口限流，请稍后再试";
+      } else if (err.message === "locked") {
+        login.hidden = true;
+      } else {
+        loginErr.textContent = "连接 GitHub 失败，请检查网络";
+      }
+    } finally {
+      loginOk.disabled = false;
+    }
+  });
+
+  cryptoForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    cryptoErr.textContent = "";
+
+    if (!hasWebCrypto()) {
+      cryptoErr.textContent = "当前环境不支持浏览器加密，请使用 HTTPS 打开";
+      return;
+    }
+
+    const pass = cryptoPass.value;
+
+    if (cryptoMode === "set") {
+      if (pass.length < MIN_PASS_LEN) {
+        cryptoErr.textContent = "口令至少 " + MIN_PASS_LEN + " 位，建议更长";
+        return;
+      }
+      if (pass !== cryptoPass2.value) {
+        cryptoErr.textContent = "两次输入不一致";
+        return;
+      }
+      cryptoOk.disabled = true;
+      try {
+        await enableEncryption(pass);
+        closeCrypto();
+      } catch (err) {
+        cryptoErr.textContent = err.message || "启用加密失败";
+      } finally {
+        cryptoOk.disabled = false;
+      }
+      return;
+    }
+
+    if (!state.pending) {
+      cryptoErr.textContent = "没有待解锁的内容";
+      return;
+    }
+
+    cryptoOk.disabled = true;
+    try {
+      const envelope = parseEnvelope(state.pending.text);
+      const key = await deriveKey(pass, envelope.salt);
+      await decryptWithKey(key, envelope);
+
+      state.key = key;
+      state.salt = envelope.salt;
+      await persistKey();
+      await applyPending();
+      closeCrypto();
+    } catch (err) {
+      cryptoErr.textContent = "口令不对，或内容已损坏";
+    } finally {
+      cryptoOk.disabled = false;
+    }
+  });
+
+  cryptoCancel.addEventListener("click", closeCrypto);
+
+  cryptoBtn.addEventListener("click", async () => {
+    if (state.locked) {
+      openCrypto("unlock");
+      return;
+    }
+    if (state.encrypted) {
+      if (!confirm("关闭加密后，内容会以明文保存在 GitHub 私有仓库中。确定关闭？")) return;
+      const ok = await disableEncryption();
+      if (!ok) alert("关闭加密失败，请检查网络后重试。");
+      else setStatus("ok", "已关闭加密");
+      return;
+    }
+    if (!hasWebCrypto()) {
+      alert("当前环境不支持浏览器加密，请使用 HTTPS 打开。");
+      return;
+    }
+    openCrypto("set");
+  });
+
+  logoutBtn.addEventListener("click", () => {
+    const extra = isDirty() ? "，当前未保存的修改会丢失" : "";
+    if (!confirm("确定退出？需要重新输入 GitHub Token" + extra + "，本机保存的加密密钥也会清除。")) return;
+
+    forgetToken();
+    clearStoredKey();
+    state.key = null;
+    state.salt = null;
+    state.encrypted = false;
+    state.locked = false;
+    state.pending = null;
+    state.loaded = false;
+    state.conflict = null;
+    state.rev = -1;
+    state.saved = "";
+    ta.readOnly = false;
+    ta.placeholder = DEFAULT_PLACEHOLDER;
+    ta.value = "";
+    hideBanner();
+    bannerActions.hidden = false;
+    updateCount();
+    updateCryptoBtn();
+    meta.textContent = "已退出";
+    showLogin();
+  });
+
+  ta.addEventListener("input", () => {
+    updateCount();
+    scheduleSave();
+  });
+
+  ta.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      clearTimeout(state.timer);
+      save();
+    }
+  });
+
+  $("#syncNow").addEventListener("click", () => {
+    if (state.locked) {
+      openCrypto("unlock");
+      return;
+    }
+    if (!state.token) {
+      showLogin();
+      return;
+    }
+    clearTimeout(state.timer);
+    if (isDirty()) save();
+    else poll();
+  });
+
+  $("#adoptRemote").addEventListener("click", async () => {
+    if (!state.conflict) return;
+    const doc = state.conflict;
+    if (state.locked) {
+      openCrypto("unlock");
+      return;
+    }
+    await applyRemote(doc, "远端");
+  });
+
+  $("#overwrite").addEventListener("click", () => {
+    if (!state.conflict || state.locked) return;
+    state.rev = state.conflict.rev;
+    clearTimeout(state.timer);
+    hideBanner();
+    save({ force: true });
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) poll();
+  });
+  window.addEventListener("focus", () => poll());
+  window.addEventListener("online", () => {
+    poll();
+    if (isDirty()) scheduleSave();
+  });
+  window.addEventListener("offline", () => setStatus("err", "离线"));
+
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  (async function init() {
+    await restoreKey();
+    updateCryptoBtn();
+
+    let savedToken = null;
+    try {
+      savedToken = localStorage.getItem(TOKEN_STORE);
+    } catch (err) {
+      /* ignore */
+    }
+
+    if (savedToken) {
+      state.token = savedToken;
+      await load();
+    } else {
+      showLogin();
+    }
+
+    setInterval(poll, POLL_MS);
+  })();
+})();
+</script>
+</body>
+</html>

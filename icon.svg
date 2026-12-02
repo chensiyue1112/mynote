@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="共享便签">
+  <rect width="512" height="512" rx="112" fill="#0f1115"/>
+  <path d="M146 214h184l-44-44" fill="none" stroke="#4c8dff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M366 298H182l44 44" fill="none" stroke="#3ecf8e" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
