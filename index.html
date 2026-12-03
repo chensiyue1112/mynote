@@ -878,7 +878,7 @@
   }
 
   async function applyLoadedDoc(doc) {
-    const plain = await wireToPlain(doc, doc);
+    const plain = await wireToPlain(doc.text, doc);
     ta.value = plain;
     state.rev = doc.rev;
     state.saved = plain;
@@ -907,6 +907,7 @@
       await applyLoadedDoc(doc);
     } catch (err) {
       if (err.message === "locked") return;
+      console.error("load failed:", err);
       if (err.status === 401) {
         forgetToken();
         showLogin("Token 无效或已过期，请重新输入");
