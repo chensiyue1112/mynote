@@ -388,8 +388,18 @@
     return textDec.decode(bytes);
   }
 
+  async function ghFetch(url, options = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function ghCheckRepo() {
-    const res = await fetch(
+    const res = await ghFetch(
       "https://api.github.com/repos/" + GH.owner + "/" + GH.repo,
       { headers: ghHeaders(), cache: "no-store" },
     );
@@ -406,7 +416,7 @@
     const url =
       "https://api.github.com/repos/" + GH.owner + "/" + GH.repo +
       "/contents/" + GH.path + "?ref=" + encodeURIComponent(GH.branch);
-    const res = await fetch(url, { headers: ghHeaders(), cache: "no-store" });
+    const res = await ghFetch(url, { headers: ghHeaders(), cache: "no-store" });
 
     if (res.status === 401) throw { status: 401 };
     if (res.status === 403) throw { status: 403 };
@@ -450,7 +460,7 @@
       };
       if (current.sha) body.sha = current.sha;
 
-      const res = await fetch(
+      const res = await ghFetch(
         "https://api.github.com/repos/" + GH.owner + "/" + GH.repo +
           "/contents/" + GH.path,
         {
@@ -862,6 +872,8 @@
     state.loaded = false;
     login.hidden = false;
     loginErr.textContent = message || "";
+    setStatus("warn", message ? "登录失败" : "未登录");
+    meta.textContent = message ? "登录失败" : "未登录";
     if (document.activeElement !== tokenInput) tokenInput.focus();
   }
 
@@ -945,12 +957,16 @@
     } catch (err) {
       state.token = null;
       state.repoChecked = false;
+      setStatus("warn", "登录失败");
+      meta.textContent = "登录失败";
       if (err.status === 401) {
         loginErr.textContent = "Token 无效或已过期";
       } else if (err.status === 404) {
         loginErr.textContent = "找不到仓库 " + GH.repo + "，或 Token 没有权限";
       } else if (err.status === 403) {
         loginErr.textContent = "GitHub 接口限流，请稍后再试";
+      } else if (err.name === "AbortError") {
+        loginErr.textContent = "连接 GitHub 超时，请检查网络";
       } else if (err.message === "locked") {
         login.hidden = true;
       } else {
