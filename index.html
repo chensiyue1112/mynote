@@ -92,8 +92,21 @@
     font-size: 15px;
     opacity: 0;
   }
-  .note-item:hover .note-del { opacity: 1; }
+  .note-edit {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    opacity: 0;
+  }
+  .note-item:hover .note-del,
+  .note-item:hover .note-edit { opacity: 1; }
   .note-del:hover { background: rgba(242,85,90,.15); color: var(--err); }
+  .note-edit:hover { background: rgba(76,141,255,.15); color: var(--accent); }
   .side-foot {
     padding: 10px 16px calc(12px + env(safe-area-inset-bottom)) 16px;
     border-top: 1px solid var(--line);
@@ -149,23 +162,17 @@
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
     flex: none;
-    padding: 4px 2px;
-    color: var(--muted);
-    font-size: 12px;
-    white-space: nowrap;
+    width: 22px;
+    height: 34px;
   }
-  .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-  .status.ok { color: var(--ok); }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .15s; }
+  .status.idle i { background: var(--muted); }
   .status.ok i { background: var(--ok); }
-  .status.dirty { color: var(--warn); }
   .status.dirty i { background: var(--warn); }
-  .status.saving { color: var(--accent); }
   .status.saving i { background: var(--accent); animation: pulse 1s infinite; }
-  .status.warn { color: var(--warn); }
   .status.warn i { background: var(--warn); }
-  .status.err { color: var(--err); }
   .status.err i { background: var(--err); }
   @keyframes pulse { 50% { opacity: .25; } }
 
@@ -318,6 +325,7 @@
     }
     #sidebar.open { transform: translateX(0); }
     .note-del { opacity: 1; }
+    .note-edit { opacity: 1; }
     #doc { padding: 14px 16px 20px; }
     .status { font-size: 11px; }
     .topbar { padding-left: 8px; padding-right: 8px; }
@@ -340,10 +348,11 @@
     <div class="topbar">
       <button id="toggleSidebar" class="icon-btn mobile-only" type="button" title="笔记列表">☰</button>
       <input id="title" class="title-input" placeholder="无标题" autocomplete="off">
-      <div id="status" class="status"><i></i><span id="statusText">连接中</span></div>
+      <div id="status" class="status" title="连接中" aria-label="连接中"><i></i></div>
       <button id="menuBtn" class="icon-btn" type="button" title="菜单">⋯</button>
 
       <div id="menu" class="menu" hidden>
+        <button id="renameBtn" type="button">重命名</button>
         <button id="cryptoBtn" type="button">加密：关</button>
         <button id="syncNow" type="button">立即同步</button>
         <button id="logoutBtn" type="button">退出登录</button>
@@ -407,9 +416,9 @@
   const toggleSidebarBtn = $("#toggleSidebar");
   const titleInput = $("#title");
   const statusEl = $("#status");
-  const statusText = $("#statusText");
   const menuBtn = $("#menuBtn");
   const menu = $("#menu");
+  const renameBtn = $("#renameBtn");
   const cryptoBtn = $("#cryptoBtn");
   const syncNowBtn = $("#syncNow");
   const logoutBtn = $("#logoutBtn");
@@ -459,15 +468,18 @@
     token: null,
     repoChecked: false,
     index: [],
+    indexSha: null,
     notesSig: "",
     current: null,
     rev: -1,
+    noteSha: null,
     saved: "",
     titleSaved: "",
     timer: 0,
     titleTimer: 0,
     saving: false,
     again: false,
+    creating: false,
     conflict: null,
     loaded: false,
     locked: false,
@@ -489,7 +501,8 @@
 
   function setStatus(kind, text) {
     statusEl.className = "status " + kind;
-    statusText.textContent = text;
+    statusEl.title = text || "";
+    statusEl.setAttribute("aria-label", text || "");
   }
 
   function updateCount() {
@@ -522,6 +535,15 @@
   function ghUrl(path) {
     return "https://api.github.com/repos/" + GH.owner + "/" + GH.repo +
       "/contents/" + path;
+  }
+
+  // 同一页面内的写操作串行执行，避免两个提交同时改 main 分支而互相 409
+  let writeChain = Promise.resolve();
+
+  function serializeWrite(fn) {
+    const run = writeChain.then(fn, fn);
+    writeChain = run.then(() => {}, () => {});
+    return run;
   }
 
   async function ghFetch(url, options = {}) {
@@ -583,39 +605,43 @@
     const body = { message, content: utf8ToB64(text), branch: GH.branch };
     if (sha) body.sha = sha;
 
-    const res = await ghFetch(ghUrl(path), {
-      method: "PUT",
-      headers: { ...ghHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(body),
+    return serializeWrite(async () => {
+      const res = await ghFetch(ghUrl(path), {
+        method: "PUT",
+        headers: { ...ghHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (res.status === 401) throw { status: 401 };
+      if (res.status === 403) throw { status: 403 };
+      if (res.status === 409 || res.status === 422) throw { status: 409 };
+      if (!res.ok) {
+        let message = "";
+        try {
+          message = (await res.json()).message || "";
+        } catch (err) { /* ignore */ }
+        throw { status: res.status, message };
+      }
+
+      const json = await res.json();
+      return { sha: (json.content && json.content.sha) || null };
     });
-
-    if (res.status === 401) throw { status: 401 };
-    if (res.status === 403) throw { status: 403 };
-    if (res.status === 409 || res.status === 422) throw { status: 409 };
-    if (!res.ok) {
-      let message = "";
-      try {
-        message = (await res.json()).message || "";
-      } catch (err) { /* ignore */ }
-      throw { status: res.status, message };
-    }
-
-    const json = await res.json();
-    return { sha: (json.content && json.content.sha) || null };
   }
 
   async function ghDeleteFile(path, sha, message) {
-    const res = await ghFetch(ghUrl(path), {
-      method: "DELETE",
-      headers: { ...ghHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({ message, sha, branch: GH.branch }),
-    });
+    return serializeWrite(async () => {
+      const res = await ghFetch(ghUrl(path), {
+        method: "DELETE",
+        headers: { ...ghHeaders(), "content-type": "application/json" },
+        body: JSON.stringify({ message, sha, branch: GH.branch }),
+      });
 
-    if (res.status === 401) throw { status: 401 };
-    if (res.status === 403) throw { status: 403 };
-    if (res.status === 404) return;
-    if (res.status === 409 || res.status === 422) throw { status: 409 };
-    if (!res.ok) throw { status: res.status };
+      if (res.status === 401) throw { status: 401 };
+      if (res.status === 403) throw { status: 403 };
+      if (res.status === 404) return;
+      if (res.status === 409 || res.status === 422) throw { status: 409 };
+      if (!res.ok) throw { status: res.status };
+    });
   }
 
   /* ---------- 索引 ---------- */
@@ -644,8 +670,9 @@
       if (!next) return true;
 
       try {
-        await ghPutFile(INDEX_PATH, JSON.stringify({ notes: next }), sha, "notes: index");
+        const saved = await ghPutFile(INDEX_PATH, JSON.stringify({ notes: next }), sha, "notes: index");
         state.index = next;
+        state.indexSha = saved.sha;
         return true;
       } catch (err) {
         if (err.status === 409 && attempt === 0) continue;
@@ -679,32 +706,33 @@
     };
   }
 
-  async function writeNote(id, text, rev, force) {
-    const attempts = force ? 2 : 1;
+  async function writeNote(id, text, rev, force, sha) {
+    let currentSha = sha || null;
+    let currentRev = rev;
 
-    for (let i = 0; i < attempts; i++) {
-      const current = await readNote(id);
-      const currentRev = current ? current.rev : 0;
-
-      if (!force && currentRev !== rev) {
-        throw { status: 409, doc: current };
-      }
-
+    for (let i = 0; i < 2; i++) {
       const next = { text, rev: currentRev + 1, updatedAt: Date.now() };
+
       try {
         const saved = await ghPutFile(
           notePath(id),
           JSON.stringify(next),
-          current ? current.sha : null,
+          currentSha,
           "note: rev " + next.rev,
         );
         return { ...next, sha: saved.sha };
       } catch (err) {
-        if (err.status === 409) {
-          if (force && i + 1 < attempts) continue;
-          throw { status: 409, doc: await readNote(id) };
+        if (err.status !== 409) throw err;
+
+        const current = await readNote(id);
+        if (!force) throw { status: 409, doc: current };
+
+        if (i === 0) {
+          currentSha = current ? current.sha : null;
+          currentRev = current ? current.rev : 0;
+          continue;
         }
-        throw err;
+        throw { status: 409, doc: current };
       }
     }
   }
@@ -862,6 +890,7 @@
     docEl.placeholder = "内容已加密，输入口令后查看";
     updateCryptoBtn();
     setStatus("warn", "待解锁");
+    renderList();
     openCrypto("unlock");
   }
 
@@ -875,6 +904,7 @@
     state.locked = false;
     state.encrypted = true;
     state.rev = doc.rev;
+    state.noteSha = doc.sha || null;
     state.saved = plain;
     state.conflict = null;
     state.loaded = true;
@@ -956,12 +986,17 @@
       label.className = "note-title";
       label.textContent = note.title || "无标题";
 
+      const edit = document.createElement("span");
+      edit.className = "note-edit";
+      edit.textContent = "✎";
+      edit.title = "重命名";
+
       const del = document.createElement("span");
       del.className = "note-del";
       del.textContent = "×";
       del.title = "删除";
 
-      btn.append(label, del);
+      btn.append(label, edit, del);
       noteList.append(btn);
     }
   }
@@ -995,8 +1030,9 @@
   /* ---------- 切换 / 新建 / 删除 ---------- */
 
   async function refreshIndex() {
-    const { notes } = await readIndex();
+    const { notes, sha } = await readIndex();
     state.index = notes;
+    state.indexSha = sha;
     renderList();
     return notes;
   }
@@ -1009,30 +1045,72 @@
     await saveTitle();
   }
 
-  async function saveTitle() {
-    if (!state.current) return;
-    const id = state.current.id;
-    const title = titleInput.value.trim();
-
+  async function updateTitle(id, title) {
     try {
       await mutateIndex((notes) =>
         notes.map((n) => (n.id === id ? { ...n, title } : n)),
       );
-      state.titleSaved = title;
+      if (state.current && state.current.id === id) {
+        titleInput.value = title;
+        state.titleSaved = title;
+      }
       renderList();
+      return true;
     } catch (err) {
       if (err.status === 401) {
         forgetToken();
         showLogin("Token 无效或已过期，请重新输入");
       } else {
-        setStatus("err", "标题保存失败");
+        setStatus("err", "重命名失败");
       }
+      return false;
     }
+  }
+
+  async function saveTitle() {
+    if (!state.current) return;
+    const title = titleInput.value.trim();
+    if (title === state.titleSaved) return;
+    await updateTitle(state.current.id, title);
+  }
+
+  async function renameNote(id) {
+    const entry = state.index.find((n) => n.id === id);
+    if (!entry) return;
+    const input = prompt("笔记名称", entry.title || "");
+    if (input === null) return;
+    const title = input.trim();
+    if (title === (entry.title || "")) return;
+    await updateTitle(id, title);
+  }
+
+  function applyNote(id, note, title, plain, push) {
+    state.current = { id };
+    state.rev = note.rev;
+    state.noteSha = note.sha || null;
+    state.saved = plain;
+    state.conflict = null;
+    state.locked = false;
+    docEl.readOnly = false;
+    docEl.placeholder = DEFAULT_PLACEHOLDER;
+    docEl.value = plain;
+    titleInput.value = title;
+    state.titleSaved = title;
+    hideBanner();
+    updateCount();
+    metaEl.textContent = "#" + note.rev + " · " + fmt(note.updatedAt);
+    setStatus("ok", "已同步");
+    updateCryptoBtn();
+    state.loaded = true;
+    renderList();
+    setHash(id, push === true);
+    closeSidebar();
   }
 
   async function selectNote(id, opts = {}) {
     const force = opts.force === true;
 
+    if (state.creating) return;
     if (!force && state.current && state.current.id === id && state.loaded) return;
     if (state.saving) {
       setStatus("warn", "正在保存");
@@ -1052,15 +1130,20 @@
     setStatus("saving", "载入中");
 
     try {
-      const note = await readNote(id);
+      let note = await readNote(id);
       if (!note) {
-        await refreshIndex();
-        if (state.index.length) return selectNote(state.index[0].id, { force: true });
-        return createNote("我的笔记", { push: false });
+        if (state.index.some((n) => n.id === id)) {
+          note = { text: "", rev: 0, updatedAt: 0, sha: null };
+        } else {
+          await refreshIndex();
+          if (state.index.length) return selectNote(state.index[0].id, { force: true });
+          return createNote("我的笔记", { push: false });
+        }
       }
 
       state.current = { id };
       state.rev = note.rev;
+      state.noteSha = note.sha || null;
       state.conflict = null;
       state.locked = false;
       state.encrypted = false;
@@ -1078,14 +1161,7 @@
 
       const plain = await wireToPlain(note.text, note);
 
-      docEl.value = plain;
-      state.saved = plain;
-      state.loaded = true;
-      updateCount();
-      metaEl.textContent = "#" + note.rev + " · " + fmt(note.updatedAt);
-      setStatus("ok", "已同步");
-      renderList();
-      closeSidebar();
+      applyNote(id, note, title, plain, opts.push === true);
     } catch (err) {
       if (err.message === "locked") return;
       if (err.status === 401) {
@@ -1107,38 +1183,87 @@
   }
 
   async function createNote(title = "新笔记", opts = {}) {
-    setStatus("saving", "新建中");
+    if (state.saving || state.creating) return;
 
-    let id = null;
-    for (let i = 0; i < 3; i++) {
-      const candidate = randomId();
-      try {
-        await ghPutFile(
-          notePath(candidate),
-          JSON.stringify({ text: "", rev: 0, updatedAt: Date.now() }),
-          null,
-          "note: create",
-        );
-        id = candidate;
-        break;
-      } catch (err) {
-        if (err.status === 409 || err.status === 422) continue;
-        throw err;
-      }
+    if (isDirty()) {
+      const ok = await save();
+      if (!ok) return;
     }
-    if (!id) throw { status: 409 };
+    await flushTitle();
 
-    await mutateIndex((notes) => [{ id, title }, ...notes]);
-    renderList();
-    await selectNote(id, { force: true, push: opts.push !== false });
+    const now = Date.now();
+    const id = randomId();
+    const entry = { id, title };
+    const previous = state.index;
+    const previousSha = state.indexSha;
+
+    // 先切到新笔记，索引在后台写入；正文等第一次输入时再创建
+    state.creating = true;
+    state.encrypted = false;
+    state.index = [entry, ...previous];
+    applyNote(id, { text: "", rev: 0, updatedAt: now, sha: null }, title, "", opts.push !== false);
 
     if (opts.focusTitle) {
       titleInput.focus();
       titleInput.select();
     }
+    setStatus("saving", "新建中");
+
+    try {
+      const notes = state.index;
+      let sha;
+      try {
+        const saved = await ghPutFile(
+          INDEX_PATH,
+          JSON.stringify({ notes }),
+          previousSha,
+          "notes: index",
+        );
+        sha = saved.sha;
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        await mutateIndex((current) => [{ id, title }, ...current]);
+        sha = state.indexSha;
+      }
+
+      state.indexSha = sha;
+      state.creating = false;
+      setStatus("ok", "已同步");
+      if (isDirty()) scheduleSave();
+    } catch (err) {
+      console.error("create failed:", err);
+      state.creating = false;
+      state.index = previous;
+      state.indexSha = previousSha;
+      state.notesSig = "";
+      renderList();
+
+      if (state.current && state.current.id === id) {
+        state.current = null;
+        state.loaded = false;
+        if (previous.length) await selectNote(previous[0].id, { force: true });
+      }
+
+      setStatus("err", "新建失败");
+      throw err;
+    }
+  }
+
+  async function removeNoteFile(id) {
+    for (let i = 0; i < 2; i++) {
+      const note = await readNote(id);
+      if (!note) return;
+      try {
+        await ghDeleteFile(notePath(id), note.sha, "note: delete");
+        return;
+      } catch (err) {
+        if (err.status !== 409 || i === 1) throw err;
+      }
+    }
   }
 
   async function deleteNote(id) {
+    if (state.creating) return;
     const entry = state.index.find((n) => n.id === id);
     const name = entry && entry.title ? entry.title : "这条笔记";
     if (!confirm("删除「" + name + "」？")) return;
@@ -1158,9 +1283,10 @@
     renderList();
 
     try {
-      const note = await readNote(id);
-      if (note) await ghDeleteFile(notePath(id), note.sha, "note: delete");
-    } catch (err) { /* 文件删除失败不影响列表 */ }
+      await removeNoteFile(id);
+    } catch (err) {
+      console.error("delete file failed:", err);
+    }
 
     if (state.current && state.current.id === id) {
       state.current = null;
@@ -1179,6 +1305,7 @@
     const force = opts.force === true;
 
     if (!state.token || !state.current || state.locked) return false;
+    if (state.creating) return false;
     if (state.saving) {
       state.again = true;
       return false;
@@ -1207,9 +1334,10 @@
         wire = await encryptText(sent);
       }
 
-      const note = await writeNote(state.current.id, wire, state.rev, force);
+      const note = await writeNote(state.current.id, wire, state.rev, force, state.noteSha);
 
       state.rev = note.rev;
+      state.noteSha = note.sha;
       state.saved = sent;
       state.conflict = null;
       hideBanner();
@@ -1276,6 +1404,7 @@
       docEl.scrollTop = scrollTop;
     }
     state.rev = note.rev;
+    state.noteSha = note.sha || null;
     state.saved = plain;
     state.conflict = null;
     hideBanner();
@@ -1285,7 +1414,7 @@
   }
 
   async function poll() {
-    if (!state.loaded || state.saving || state.locked || !state.token || !state.current) return;
+    if (!state.loaded || state.saving || state.creating || state.locked || !state.token || !state.current) return;
 
     try {
       const notes = await refreshIndex();
@@ -1302,6 +1431,7 @@
 
       const note = await readNote(state.current.id);
       if (!note) {
+        if (state.index.some((n) => n.id === state.current.id)) return;
         state.loaded = false;
         await refreshIndex();
         if (state.index.length) await selectNote(state.index[0].id, { force: true });
@@ -1347,8 +1477,7 @@
     state.loaded = false;
     login.hidden = false;
     loginErr.textContent = message || "";
-    setStatus("warn", message ? "登录失败" : "未登录");
-    metaEl.textContent = message ? "登录失败" : "未登录";
+    setStatus(message ? "err" : "idle", message || "未登录");
     if (document.activeElement !== tokenInput) tokenInput.focus();
   }
 
@@ -1360,8 +1489,9 @@
       state.repoChecked = true;
     }
 
-    const { notes } = await readIndex();
+    const { notes, sha } = await readIndex();
     state.index = notes;
+    state.indexSha = sha;
     renderList();
 
     if (!notes.length) {
@@ -1428,8 +1558,7 @@
     } catch (err) {
       state.token = null;
       state.repoChecked = false;
-      setStatus("warn", "登录失败");
-      metaEl.textContent = "登录失败";
+      setStatus("err", "登录失败");
 
       if (err.status === 401) {
         loginErr.textContent = "Token 无效或已过期";
@@ -1468,6 +1597,14 @@
   scrim.addEventListener("click", closeSidebar);
 
   noteList.addEventListener("click", (e) => {
+    const edit = e.target.closest(".note-edit");
+    if (edit) {
+      e.stopPropagation();
+      const item = edit.closest(".note-item");
+      if (item) renameNote(item.dataset.id);
+      return;
+    }
+
     const del = e.target.closest(".note-del");
     if (del) {
       e.stopPropagation();
@@ -1505,6 +1642,11 @@
   menuBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
+  });
+
+  renameBtn.addEventListener("click", () => {
+    closeMenu();
+    if (state.current) renameNote(state.current.id);
   });
 
   document.addEventListener("click", (e) => {
