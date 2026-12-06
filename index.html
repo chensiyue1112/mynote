@@ -81,6 +81,7 @@
     white-space: nowrap;
     font-size: 14px;
   }
+  .note-pin { flex: none; font-size: 11px; opacity: .9; }
   .note-del {
     flex: none;
     width: 22px;
@@ -461,6 +462,7 @@
       <button id="menuBtn" class="icon-btn" type="button" title="菜单">⋯</button>
 
       <div id="menu" class="menu" hidden>
+        <button id="pinBtn" type="button">置顶</button>
         <button id="renameBtn" type="button">重命名</button>
         <button id="cryptoBtn" type="button">加密：关</button>
         <button id="syncNow" type="button">立即同步</button>
@@ -546,6 +548,7 @@
   const statusEl = $("#status");
   const menuBtn = $("#menuBtn");
   const menu = $("#menu");
+  const pinBtn = $("#pinBtn");
   const renameBtn = $("#renameBtn");
   const cryptoBtn = $("#cryptoBtn");
   const syncNowBtn = $("#syncNow");
@@ -653,6 +656,13 @@
     countEl.textContent = docEl.value.length ? docEl.value.length + " 字" : "";
   }
 
+  function friendlyError(err, fallback) {
+    if (err && err.name === "AbortError") return "网络超时，请检查网络后重试";
+    if (err && err.status === 403) return "GitHub 接口限流，请稍后重试";
+    if (err && err.status === 401) return "登录已失效，请重新输入 Token";
+    return (err && err.message) || fallback;
+  }
+
   function isDirty() {
     return docEl.value !== state.saved;
   }
@@ -690,9 +700,9 @@
     return run;
   }
 
-  async function ghFetch(url, options = {}) {
+  async function ghFetch(url, options = {}, timeoutMs = 30000) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await fetch(url, { ...options, signal: controller.signal });
     } finally {
@@ -734,6 +744,7 @@
     const res = await ghFetch(
       ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch),
       { headers: ghHeaders(), cache: "no-store" },
+      45000,
     );
     if (res.status === 401) throw { status: 401 };
     if (res.status === 403) throw { status: 403 };
@@ -758,7 +769,7 @@
         method: "PUT",
         headers: { ...ghHeaders(), "content-type": "application/json" },
         body: JSON.stringify(body),
-      });
+      }, 60000);
 
       if (res.status === 401) throw { status: 401 };
       if (res.status === 403) throw { status: 403 };
@@ -780,6 +791,7 @@
     const res = await ghFetch(
       ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch),
       { headers: ghHeaders(), cache: "no-store" },
+      45000,
     );
     if (res.status === 401) throw { status: 401 };
     if (res.status === 403) throw { status: 403 };
@@ -825,7 +837,11 @@
     }
     const notes = Array.isArray(obj.notes)
       ? obj.notes.filter((n) => n && typeof n.id === "string" && n.id)
-          .map((n) => ({ id: n.id, title: typeof n.title === "string" ? n.title : "" }))
+          .map((n) => ({
+            id: n.id,
+            title: typeof n.title === "string" ? n.title : "",
+            pinned: n.pinned === true,
+          }))
       : [];
     return { notes, sha: file.sha };
   }
@@ -1150,7 +1166,7 @@
     metaEl.textContent = "#" + doc.rev + " · 已解锁 " + fmt(doc.updatedAt);
     setStatus("ok", "已同步");
     updateCryptoBtn();
-    if (state.current) loadMedia(state.current.id, { force: true }).catch(() => {});
+    if (state.current) loadMedia(state.current.id).catch(() => {});
   }
 
   function openCrypto(mode) {
@@ -1211,11 +1227,20 @@
     state.notesSig = sig;
 
     noteList.textContent = "";
-    for (const note of state.index) {
+    const sorted = [...state.index].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    for (const note of sorted) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "note-item" + (state.current && state.current.id === note.id ? " active" : "");
       btn.dataset.id = note.id;
+
+      if (note.pinned) {
+        const pin = document.createElement("span");
+        pin.className = "note-pin";
+        pin.textContent = "📌";
+        pin.title = "已置顶";
+        btn.append(pin);
+      }
 
       const label = document.createElement("span");
       label.className = "note-title";
@@ -1234,6 +1259,8 @@
       btn.append(label, edit, del);
       noteList.append(btn);
     }
+
+    updatePinLabel();
   }
 
   function renderGallery() {
@@ -1396,7 +1423,7 @@
         forgetToken();
         showLogin("Token 无效或已过期，请重新输入");
       } else {
-        alert("删除失败，请稍后重试");
+        alert(friendlyError(err, "删除失败，请稍后重试"));
       }
     }
   }
@@ -1416,16 +1443,20 @@
     }
   }
 
-  async function loadMedia(noteId, opts = {}) {
+  function applyMediaData(noteId, media) {
+    if (!media || !state.current || state.current.id !== noteId) return;
+
+    const sig = JSON.stringify(media.images);
+    if (media.sha === state.media.sha && sig === state.media.sig) return;
+
+    state.media = { noteId, images: media.images, sha: media.sha, sig };
+    renderGallery();
+  }
+
+  async function loadMedia(noteId) {
     try {
-      const { images, sha } = await readMediaIndex(noteId);
-      if (!state.current || state.current.id !== noteId) return;
-
-      const sig = JSON.stringify(images);
-      if (!opts.force && sha === state.media.sha && sig === state.media.sig) return;
-
-      state.media = { noteId, images, sha, sig };
-      renderGallery();
+      const media = await readMediaIndex(noteId);
+      applyMediaData(noteId, media);
     } catch (err) {
       if (err.status === 401) {
         forgetToken();
@@ -1558,7 +1589,7 @@
     } catch (err) {
       console.error("upload failed:", err);
       setStatus("err", "上传失败");
-      alert(err.message || "上传失败，请稍后重试");
+      alert(friendlyError(err, "上传失败，请稍后重试"));
     } finally {
       state.uploading = false;
       addImagesBtn.disabled = false;
@@ -1649,6 +1680,42 @@
     await updateTitle(id, title);
   }
 
+  function updatePinLabel() {
+    if (!state.current) {
+      pinBtn.textContent = "置顶";
+      return;
+    }
+    const entry = state.index.find((n) => n.id === state.current.id);
+    pinBtn.textContent = entry && entry.pinned ? "取消置顶" : "置顶";
+  }
+
+  async function togglePin(id) {
+    const entry = state.index.find((n) => n.id === id);
+    if (!entry) return;
+
+    try {
+      await mutateIndex((notes) => {
+        const target = notes.find((n) => n.id === id);
+        if (!target) return notes;
+
+        if (target.pinned) {
+          return notes.map((n) => (n.id === id ? { ...n, pinned: false } : n));
+        }
+
+        const rest = notes.filter((n) => n.id !== id);
+        return [{ ...target, pinned: true }, ...rest];
+      });
+      renderList();
+    } catch (err) {
+      if (err.status === 401) {
+        forgetToken();
+        showLogin("Token 无效或已过期，请重新输入");
+      } else {
+        alert("置顶失败，请稍后重试");
+      }
+    }
+  }
+
   function applyNote(id, note, title, plain, push) {
     state.current = { id };
     state.rev = note.rev;
@@ -1699,6 +1766,8 @@
     setStatus("saving", "载入中");
 
     try {
+      const mediaPromise = readMediaIndex(id).catch(() => null);
+
       let note = await readNote(id);
       if (!note) {
         if (state.index.some((n) => n.id === id)) {
@@ -1731,7 +1800,9 @@
       const plain = await wireToPlain(note.text, note);
 
       applyNote(id, note, title, plain, opts.push === true);
-      loadMedia(id, { force: true }).catch(() => {});
+      mediaPromise.then((media) => {
+        if (media) applyMediaData(id, media);
+      });
     } catch (err) {
       if (err.message === "locked") return;
       if (err.status === 401) {
@@ -1997,27 +2068,35 @@
 
   async function poll() {
     if (!state.loaded || state.saving || state.creating || state.locked || !state.token || !state.current) return;
+    const noteId = state.current.id;
 
     try {
-      const notes = await refreshIndex();
+      const mediaPromise = readMediaIndex(noteId).catch(() => null);
+      const [idx, note, media] = await Promise.all([
+        readIndex(),
+        readNote(noteId),
+        mediaPromise,
+      ]);
 
-      if (!notes.some((n) => n.id === state.current.id)) {
+      state.index = idx.notes;
+      state.indexSha = idx.sha;
+      renderList();
+
+      if (!idx.notes.some((n) => n.id === noteId)) {
         state.loaded = false;
-        if (notes.length) {
-          await selectNote(notes[0].id, { force: true });
+        if (idx.notes.length) {
+          await selectNote(idx.notes[0].id, { force: true });
         } else {
           await createNote("我的笔记", { push: false });
         }
         return;
       }
 
-      loadMedia(state.current.id).catch(() => {});
+      applyMediaData(noteId, media);
 
-      const note = await readNote(state.current.id);
       if (!note) {
-        if (state.index.some((n) => n.id === state.current.id)) return;
+        if (state.index.some((n) => n.id === noteId)) return;
         state.loaded = false;
-        await refreshIndex();
         if (state.index.length) await selectNote(state.index[0].id, { force: true });
         else await createNote("我的笔记", { push: false });
         return;
@@ -2069,11 +2148,6 @@
   async function start() {
     setStatus("saving", "连接中");
 
-    if (!state.repoChecked) {
-      await ghCheckRepo();
-      state.repoChecked = true;
-    }
-
     const { notes, sha } = await readIndex();
     state.index = notes;
     state.indexSha = sha;
@@ -2084,8 +2158,14 @@
       return;
     }
 
+    const pinned = notes.find((n) => n.pinned);
     const wanted = hashId();
-    const id = wanted && notes.some((n) => n.id === wanted) ? wanted : notes[0].id;
+    const id = pinned
+      ? pinned.id
+      : wanted && notes.some((n) => n.id === wanted)
+        ? wanted
+        : notes[0].id;
+
     await selectNote(id, { force: true, push: false });
   }
 
@@ -2274,7 +2354,13 @@
 
   menuBtn.addEventListener("click", (e) => {
     e.stopPropagation();
+    updatePinLabel();
     menu.hidden = !menu.hidden;
+  });
+
+  pinBtn.addEventListener("click", () => {
+    closeMenu();
+    if (state.current) togglePin(state.current.id);
   });
 
   renameBtn.addEventListener("click", () => {
