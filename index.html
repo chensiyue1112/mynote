@@ -261,6 +261,113 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 图片 */
+  .media {
+    flex: none;
+    padding: 8px 14px 10px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .media-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .media-title { font-size: 12px; color: var(--muted); }
+  .mini-btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--fg);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .mini-btn:hover { border-color: #3a4352; }
+  .mini-btn:disabled { opacity: .5; cursor: default; }
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 8px;
+    padding-top: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .gallery[hidden] { display: none; }
+  .thumb {
+    position: relative;
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0f1319;
+    cursor: zoom-in;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-del {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .6);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .thumb:hover .thumb-del { opacity: 1; }
+
+  .viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    background: rgba(0, 0, 0, .94);
+  }
+  .viewer[hidden] { display: none; }
+  .viewer-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  }
+  #viewerName {
+    flex: 1;
+    min-width: 0;
+    color: #dfe3ea;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .viewer-btn {
+    appearance: none;
+    flex: none;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .14);
+    color: #fff;
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .viewer-btn.danger { background: rgba(242, 85, 90, .25); color: #ffb4b7; }
+  #viewerImg {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    object-fit: contain;
+    padding: 0 8px calc(12px + env(safe-area-inset-bottom));
+  }
+
   /* 弹层 */
   .overlay {
     position: fixed;
@@ -326,6 +433,8 @@
     #sidebar.open { transform: translateX(0); }
     .note-del { opacity: 1; }
     .note-edit { opacity: 1; }
+    .thumb-del { opacity: 1; }
+    .gallery { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); max-height: 168px; }
     #doc { padding: 14px 16px 20px; }
     .status { font-size: 11px; }
     .topbar { padding-left: 8px; padding-right: 8px; }
@@ -369,11 +478,30 @@
 
     <textarea id="doc" spellcheck="false" autocomplete="off" placeholder="在这里输入，另一端稍后会自动看到…"></textarea>
 
+    <section id="media" class="media">
+      <div class="media-head">
+        <span id="mediaTitle" class="media-title">图片</span>
+        <button id="addImages" class="mini-btn" type="button">＋ 图片</button>
+      </div>
+      <div id="gallery" class="gallery" hidden></div>
+      <input id="imageInput" type="file" accept="image/*" multiple hidden>
+    </section>
+
     <footer>
       <span id="meta">—</span>
       <span id="count"></span>
     </footer>
   </main>
+
+  <div id="viewer" class="viewer" hidden>
+    <div class="viewer-bar">
+      <span id="viewerName"></span>
+      <button id="viewerDownload" class="viewer-btn" type="button">下载</button>
+      <button id="viewerDelete" class="viewer-btn danger" type="button">删除</button>
+      <button id="viewerClose" class="viewer-btn" type="button">关闭</button>
+    </div>
+    <img id="viewerImg" alt="">
+  </div>
 
   <div id="login" class="overlay" hidden>
     <form id="loginForm" class="card">
@@ -445,6 +573,17 @@
   const cryptoCancel = $("#cryptoCancel");
   const cryptoOk = $("#cryptoOk");
 
+  const mediaTitle = $("#mediaTitle");
+  const addImagesBtn = $("#addImages");
+  const imageInput = $("#imageInput");
+  const gallery = $("#gallery");
+  const viewer = $("#viewer");
+  const viewerImg = $("#viewerImg");
+  const viewerName = $("#viewerName");
+  const viewerDownload = $("#viewerDownload");
+  const viewerDelete = $("#viewerDelete");
+  const viewerClose = $("#viewerClose");
+
   /* ---------- 配置 ---------- */
 
   const GH = {
@@ -487,7 +626,12 @@
     encrypted: false,
     key: null,
     salt: null,
+    media: { noteId: null, images: [], sha: null, sig: "" },
+    uploading: false,
+    viewerImage: null,
   };
+
+  const mediaCache = new Map();
 
   let cryptoMode = "set";
 
@@ -601,8 +745,12 @@
     return { text: b64ToUtf8(json.content), sha: json.sha };
   }
 
-  async function ghPutFile(path, text, sha, message) {
-    const body = { message, content: utf8ToB64(text), branch: GH.branch };
+  function ghPutFile(path, text, sha, message) {
+    return ghPutBase64(path, utf8ToB64(text), sha, message);
+  }
+
+  async function ghPutBase64(path, base64, sha, message) {
+    const body = { message, content: base64, branch: GH.branch };
     if (sha) body.sha = sha;
 
     return serializeWrite(async () => {
@@ -626,6 +774,25 @@
       const json = await res.json();
       return { sha: (json.content && json.content.sha) || null };
     });
+  }
+
+  async function ghGetBase64(path) {
+    const res = await ghFetch(
+      ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch),
+      { headers: ghHeaders(), cache: "no-store" },
+    );
+    if (res.status === 401) throw { status: 401 };
+    if (res.status === 403) throw { status: 403 };
+    if (res.status === 404) return null;
+    if (!res.ok) throw { status: res.status };
+
+    const json = await res.json();
+    if (json.encoding !== "base64" || !json.content) throw { status: 413 };
+    return {
+      base64: String(json.content).replace(/\s/g, ""),
+      sha: json.sha,
+      size: Number(json.size) || 0,
+    };
   }
 
   async function ghDeleteFile(path, sha, message) {
@@ -737,6 +904,69 @@
     }
   }
 
+  function mediaIndexPath(noteId) {
+    return "media/" + noteId + "/index.json";
+  }
+
+  function mediaImagePath(noteId, imageId) {
+    return "media/" + noteId + "/" + imageId + ".jpg";
+  }
+
+  async function readMediaIndex(noteId) {
+    const file = await ghGetFile(mediaIndexPath(noteId));
+    if (!file) return { images: [], sha: null };
+
+    let obj = {};
+    try {
+      obj = JSON.parse(file.text);
+    } catch (err) {
+      obj = {};
+    }
+
+    const images = Array.isArray(obj.images)
+      ? obj.images
+          .filter((x) => x && typeof x.id === "string" && x.id)
+          .map((x) => ({
+            id: x.id,
+            name: typeof x.name === "string" ? x.name : "photo.jpg",
+            type: typeof x.type === "string" ? x.type : "image/jpeg",
+            size: Number(x.size) || 0,
+            w: Number(x.w) || 0,
+            h: Number(x.h) || 0,
+            sha: typeof x.sha === "string" ? x.sha : "",
+            createdAt: Number(x.createdAt) || 0,
+          }))
+      : [];
+
+    return { images, sha: file.sha };
+  }
+
+  async function mutateMedia(noteId, fn) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { images, sha } = await readMediaIndex(noteId);
+      const next = fn(images.map((x) => ({ ...x })));
+      if (!next) return true;
+
+      try {
+        const saved = await ghPutFile(
+          mediaIndexPath(noteId),
+          JSON.stringify({ images: next }),
+          sha,
+          "media: index",
+        );
+        if (state.media.noteId === noteId) {
+          state.media = { noteId, images: next, sha: saved.sha, sig: JSON.stringify(next) };
+          renderGallery();
+        }
+        return true;
+      } catch (err) {
+        if (err.status === 409 && attempt === 0) continue;
+        throw err;
+      }
+    }
+    return false;
+  }
+
   function randomId() {
     const bytes = crypto.getRandomValues(new Uint8Array(6));
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -763,6 +993,10 @@
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
+  }
+
+  function b64ToBlob(b64, type) {
+    return new Blob([b64ToBytes(b64)], { type: type || "image/jpeg" });
   }
 
   async function deriveKey(pass, salt) {
@@ -916,6 +1150,7 @@
     metaEl.textContent = "#" + doc.rev + " · 已解锁 " + fmt(doc.updatedAt);
     setStatus("ok", "已同步");
     updateCryptoBtn();
+    if (state.current) loadMedia(state.current.id, { force: true }).catch(() => {});
   }
 
   function openCrypto(mode) {
@@ -998,6 +1233,336 @@
 
       btn.append(label, edit, del);
       noteList.append(btn);
+    }
+  }
+
+  function renderGallery() {
+    const images = state.media.images || [];
+
+    if (!state.uploading) {
+      mediaTitle.textContent = "图片" + (images.length ? " " + images.length : "");
+    }
+    gallery.hidden = images.length === 0;
+    gallery.textContent = "";
+
+    for (const img of images) {
+      const card = document.createElement("div");
+      card.className = "thumb";
+      card.dataset.id = img.id;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", img.name || "图片");
+
+      const pic = document.createElement("img");
+      pic.alt = img.name || "图片";
+      pic.loading = "lazy";
+
+      const del = document.createElement("span");
+      del.className = "thumb-del";
+      del.textContent = "×";
+      del.title = "删除";
+
+      card.append(pic, del);
+      gallery.append(card);
+
+      loadThumb(state.media.noteId, img)
+        .then((entry) => {
+          pic.src = entry.url;
+        })
+        .catch(() => {
+          pic.alt = "加载失败";
+        });
+    }
+  }
+
+  async function loadThumb(noteId, img) {
+    if (!noteId) throw new Error("no_note");
+    const key = noteId + "/" + img.id + ":" + (img.sha || "");
+    const cached = mediaCache.get(key);
+    if (cached) return cached;
+
+    const file = await ghGetBase64(mediaImagePath(noteId, img.id));
+    if (!file) throw new Error("missing");
+
+    const blob = b64ToBlob(file.base64, img.type || "image/jpeg");
+    const entry = {
+      url: URL.createObjectURL(blob),
+      blob,
+      name: img.name || "photo.jpg",
+      type: img.type || "image/jpeg",
+    };
+    mediaCache.set(key, entry);
+    return entry;
+  }
+
+  function revokeMediaCache() {
+    for (const entry of mediaCache.values()) {
+      try {
+        URL.revokeObjectURL(entry.url);
+      } catch (err) { /* ignore */ }
+    }
+    mediaCache.clear();
+  }
+
+  async function openViewer(img) {
+    const noteId = state.media.noteId;
+    if (!noteId) return;
+    try {
+      const entry = await loadThumb(noteId, img);
+      state.viewerImage = { noteId, img, entry };
+      viewerImg.src = entry.url;
+      viewerImg.alt = img.name || "图片";
+      viewerName.textContent = img.name || "图片";
+      viewer.hidden = false;
+    } catch (err) {
+      alert("图片加载失败");
+    }
+  }
+
+  function closeViewer() {
+    viewer.hidden = true;
+    viewerImg.removeAttribute("src");
+    state.viewerImage = null;
+  }
+
+  async function downloadViewerImage() {
+    const current = state.viewerImage;
+    if (!current) return;
+
+    const { entry, img } = current;
+    const name = img.name || entry.name || "photo.jpg";
+
+    try {
+      const file = new File([entry.blob], name, { type: entry.type || "image/jpeg" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: name });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+
+    const a = document.createElement("a");
+    a.href = entry.url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  async function deleteMediaFile(noteId, img) {
+    let sha = img.sha;
+
+    if (!sha) {
+      const file = await ghGetFile(mediaImagePath(noteId, img.id));
+      if (!file) return;
+      sha = file.sha;
+    }
+
+    try {
+      await ghDeleteFile(mediaImagePath(noteId, img.id), sha, "media: delete");
+    } catch (err) {
+      if (err.status !== 409) throw err;
+      const file = await ghGetFile(mediaImagePath(noteId, img.id));
+      if (file) await ghDeleteFile(mediaImagePath(noteId, img.id), file.sha, "media: delete");
+    }
+  }
+
+  async function deleteImage(img) {
+    const noteId = state.media.noteId;
+    if (!noteId) return;
+    if (!confirm("删除这张图片？")) return;
+
+    try {
+      await mutateMedia(noteId, (images) => images.filter((x) => x.id !== img.id));
+
+      const key = noteId + "/" + img.id + ":" + (img.sha || "");
+      const cached = mediaCache.get(key);
+      if (cached) {
+        URL.revokeObjectURL(cached.url);
+        mediaCache.delete(key);
+      }
+
+      try {
+        await deleteMediaFile(noteId, img);
+      } catch (err) {
+        console.error("delete image file failed:", err);
+      }
+
+      if (state.viewerImage && state.viewerImage.img.id === img.id) closeViewer();
+      renderGallery();
+    } catch (err) {
+      if (err.status === 401) {
+        forgetToken();
+        showLogin("Token 无效或已过期，请重新输入");
+      } else {
+        alert("删除失败，请稍后重试");
+      }
+    }
+  }
+
+  async function cleanupMedia(noteId) {
+    try {
+      const { images } = await readMediaIndex(noteId);
+      for (const img of images) {
+        try {
+          await deleteMediaFile(noteId, img);
+        } catch (err) { /* ignore */ }
+      }
+      const file = await ghGetFile(mediaIndexPath(noteId));
+      if (file) await ghDeleteFile(mediaIndexPath(noteId), file.sha, "media: cleanup");
+    } catch (err) {
+      console.error("cleanup media failed:", err);
+    }
+  }
+
+  async function loadMedia(noteId, opts = {}) {
+    try {
+      const { images, sha } = await readMediaIndex(noteId);
+      if (!state.current || state.current.id !== noteId) return;
+
+      const sig = JSON.stringify(images);
+      if (!opts.force && sha === state.media.sha && sig === state.media.sig) return;
+
+      state.media = { noteId, images, sha, sig };
+      renderGallery();
+    } catch (err) {
+      if (err.status === 401) {
+        forgetToken();
+        showLogin("Token 无效或已过期，请重新输入");
+      }
+    }
+  }
+
+  async function decodeImage(file) {
+    if (window.createImageBitmap) {
+      try {
+        return await createImageBitmap(file, { imageOrientation: "from-image" });
+      } catch (err) { /* fallback */ }
+    }
+
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  async function compressImage(file) {
+    if (!file.type || !file.type.startsWith("image/")) throw new Error("不是图片文件");
+    if (file.size > 30 * 1024 * 1024) throw new Error("单张图片不能超过 30MB");
+
+    const src = await decodeImage(file);
+    const sw = src.width || src.naturalWidth;
+    const sh = src.height || src.naturalHeight;
+    if (!sw || !sh) throw new Error("无法读取这张图片");
+
+    const attempts = [
+      { max: 1280, q: 0.78 },
+      { max: 1024, q: 0.7 },
+      { max: 800, q: 0.62 },
+    ];
+
+    let blob = null;
+    let w = sw;
+    let h = sh;
+
+    for (const attempt of attempts) {
+      const scale = Math.min(1, attempt.max / Math.max(sw, sh));
+      w = Math.max(1, Math.round(sw * scale));
+      h = Math.max(1, Math.round(sh * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(src, 0, 0, w, h);
+
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", attempt.q));
+      if (blob && blob.size <= 900 * 1024) break;
+    }
+
+    if (src.close) src.close();
+    if (!blob) throw new Error("图片处理失败");
+    if (blob.size > 900 * 1024) throw new Error("图片压缩后仍然太大，请换一张");
+
+    const base = (file.name || "photo").replace(/\.[^.]+$/, "");
+    return { blob, w, h, name: base + ".jpg" };
+  }
+
+  async function uploadImages(fileList) {
+    if (state.uploading || state.creating || !state.current) return;
+
+    const noteId = state.current.id;
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (files.length > 4) {
+      alert("一次最多上传 4 张，已选择前 4 张");
+      files.length = 4;
+    }
+
+    state.uploading = true;
+    addImagesBtn.disabled = true;
+    const total = files.length;
+
+    try {
+      const prepared = [];
+      for (let i = 0; i < total; i++) {
+        mediaTitle.textContent = "处理中 " + (i + 1) + "/" + total;
+        prepared.push(await compressImage(files[i]));
+      }
+
+      const entries = [];
+      for (let i = 0; i < prepared.length; i++) {
+        mediaTitle.textContent = "上传中 " + (i + 1) + "/" + total;
+
+        const item = prepared[i];
+        const imageId = randomId();
+        const base64 = bytesToB64(new Uint8Array(await item.blob.arrayBuffer()));
+        const saved = await ghPutBase64(
+          mediaImagePath(noteId, imageId),
+          base64,
+          null,
+          "image: upload",
+        );
+
+        const entry = {
+          id: imageId,
+          name: item.name,
+          type: "image/jpeg",
+          size: item.blob.size,
+          w: item.w,
+          h: item.h,
+          sha: saved.sha || "",
+          createdAt: Date.now(),
+        };
+        entries.push(entry);
+
+        const key = noteId + "/" + imageId + ":" + (saved.sha || "");
+        mediaCache.set(key, {
+          url: URL.createObjectURL(item.blob),
+          blob: item.blob,
+          name: entry.name,
+          type: entry.type,
+        });
+      }
+
+      await mutateMedia(noteId, (images) => [...entries, ...images]);
+      setStatus("ok", "已同步");
+    } catch (err) {
+      console.error("upload failed:", err);
+      setStatus("err", "上传失败");
+      alert(err.message || "上传失败，请稍后重试");
+    } finally {
+      state.uploading = false;
+      addImagesBtn.disabled = false;
+      if (state.media.noteId === noteId) renderGallery();
     }
   }
 
@@ -1126,6 +1691,10 @@
     clearTimeout(state.timer);
     clearTimeout(state.titleTimer);
 
+    closeViewer();
+    state.media = { noteId: id, images: [], sha: null, sig: "" };
+    renderGallery();
+
     state.loaded = false;
     setStatus("saving", "载入中");
 
@@ -1162,6 +1731,7 @@
       const plain = await wireToPlain(note.text, note);
 
       applyNote(id, note, title, plain, opts.push === true);
+      loadMedia(id, { force: true }).catch(() => {});
     } catch (err) {
       if (err.message === "locked") return;
       if (err.status === 401) {
@@ -1201,6 +1771,9 @@
     state.creating = true;
     state.encrypted = false;
     state.index = [entry, ...previous];
+    closeViewer();
+    state.media = { noteId: id, images: [], sha: null, sig: "" };
+    renderGallery();
     applyNote(id, { text: "", rev: 0, updatedAt: now, sha: null }, title, "", opts.push !== false);
 
     if (opts.focusTitle) {
@@ -1264,6 +1837,10 @@
 
   async function deleteNote(id) {
     if (state.creating) return;
+    if (state.uploading) {
+      alert("图片正在上传，请稍后再删除笔记");
+      return;
+    }
     const entry = state.index.find((n) => n.id === id);
     const name = entry && entry.title ? entry.title : "这条笔记";
     if (!confirm("删除「" + name + "」？")) return;
@@ -1288,7 +1865,12 @@
       console.error("delete file failed:", err);
     }
 
+    cleanupMedia(id).catch(() => {});
+
     if (state.current && state.current.id === id) {
+      closeViewer();
+      state.media = { noteId: null, images: [], sha: null, sig: "" };
+      renderGallery();
       state.current = null;
       state.loaded = false;
       if (state.index.length) {
@@ -1429,6 +2011,8 @@
         return;
       }
 
+      loadMedia(state.current.id).catch(() => {});
+
       const note = await readNote(state.current.id);
       if (!note) {
         if (state.index.some((n) => n.id === state.current.id)) return;
@@ -1478,6 +2062,7 @@
     login.hidden = false;
     loginErr.textContent = message || "";
     setStatus(message ? "err" : "idle", message || "未登录");
+    closeViewer();
     if (document.activeElement !== tokenInput) tokenInput.focus();
   }
 
@@ -1587,6 +2172,54 @@
         setStatus("err", "新建失败");
       }
     });
+  });
+
+  addImagesBtn.addEventListener("click", () => {
+    if (state.uploading || state.creating || !state.current) return;
+    imageInput.click();
+  });
+
+  imageInput.addEventListener("change", () => {
+    const files = Array.from(imageInput.files || []);
+    imageInput.value = "";
+    if (files.length) uploadImages(files);
+  });
+
+  gallery.addEventListener("click", (e) => {
+    const del = e.target.closest(".thumb-del");
+    if (del) {
+      e.stopPropagation();
+      const card = del.closest(".thumb");
+      const img = card && state.media.images.find((x) => x.id === card.dataset.id);
+      if (img) deleteImage(img);
+      return;
+    }
+
+    const card = e.target.closest(".thumb");
+    if (!card) return;
+    const img = state.media.images.find((x) => x.id === card.dataset.id);
+    if (img) openViewer(img);
+  });
+
+  gallery.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest(".thumb");
+    if (!card) return;
+    e.preventDefault();
+    const img = state.media.images.find((x) => x.id === card.dataset.id);
+    if (img) openViewer(img);
+  });
+
+  viewerClose.addEventListener("click", closeViewer);
+  viewerDownload.addEventListener("click", downloadViewerImage);
+  viewerDelete.addEventListener("click", () => {
+    if (state.viewerImage) deleteImage(state.viewerImage.img);
+  });
+  viewer.addEventListener("click", (e) => {
+    if (e.target === viewer) closeViewer();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !viewer.hidden) closeViewer();
   });
 
   toggleSidebarBtn.addEventListener("click", () => {
@@ -1724,6 +2357,10 @@
     docEl.value = "";
     titleInput.value = "";
     noteList.textContent = "";
+    closeViewer();
+    revokeMediaCache();
+    state.media = { noteId: null, images: [], sha: null, sig: "" };
+    renderGallery();
     hideBanner();
     bannerActions.hidden = false;
     updateCount();
