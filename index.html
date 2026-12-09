@@ -307,23 +307,30 @@
     cursor: zoom-in;
   }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb-del {
+  .thumb-actions {
     position: absolute;
     top: 4px;
     right: 4px;
-    width: 22px;
-    height: 22px;
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .thumb:hover .thumb-actions { opacity: 1; }
+  .thumb-btn {
+    width: 24px;
+    height: 24px;
     display: grid;
     place-items: center;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    background: rgba(0, 0, 0, .6);
+    background: rgba(0, 0, 0, .62);
     color: #fff;
-    font-size: 14px;
-    line-height: 1;
-    opacity: 0;
     cursor: pointer;
   }
-  .thumb:hover .thumb-del { opacity: 1; }
+  .thumb-btn:hover { background: rgba(0, 0, 0, .82); }
+  .thumb-btn svg { width: 14px; height: 14px; display: block; }
 
   .viewer {
     position: fixed;
@@ -340,11 +347,23 @@
     gap: 8px;
     padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   }
-  #viewerName {
+  .viewer-info {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  #viewerName {
     color: #dfe3ea;
     font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #viewerMeta {
+    color: #8b94a6;
+    font-size: 11px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -361,13 +380,60 @@
     cursor: pointer;
   }
   .viewer-btn.danger { background: rgba(242, 85, 90, .25); color: #ffb4b7; }
-  #viewerImg {
+  .viewer-stage {
+    position: relative;
     flex: 1;
-    width: 100%;
     min-height: 0;
-    object-fit: contain;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 0 8px calc(12px + env(safe-area-inset-bottom));
   }
+  #viewerImg {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .viewer-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .14);
+    color: #fff;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .viewer-nav:hover { background: rgba(255, 255, 255, .24); }
+  .viewer-nav.prev { left: 14px; }
+  .viewer-nav.next { right: 14px; }
+  .viewer-nav[hidden] { display: none; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 80;
+    max-width: calc(100vw - 48px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 9px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #232b3a;
+    color: var(--fg);
+    font-size: 12px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+  }
+  .toast[hidden] { display: none; }
 
   /* 弹层 */
   .overlay {
@@ -434,7 +500,7 @@
     #sidebar.open { transform: translateX(0); }
     .note-del { opacity: 1; }
     .note-edit { opacity: 1; }
-    .thumb-del { opacity: 1; }
+    .thumb-actions { opacity: 1; }
     .gallery { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); max-height: 168px; }
     #doc { padding: 14px 16px 20px; }
     .status { font-size: 11px; }
@@ -497,13 +563,22 @@
 
   <div id="viewer" class="viewer" hidden>
     <div class="viewer-bar">
-      <span id="viewerName"></span>
+      <div class="viewer-info">
+        <span id="viewerName"></span>
+        <span id="viewerMeta"></span>
+      </div>
       <button id="viewerDownload" class="viewer-btn" type="button">下载</button>
       <button id="viewerDelete" class="viewer-btn danger" type="button">删除</button>
       <button id="viewerClose" class="viewer-btn" type="button">关闭</button>
     </div>
-    <img id="viewerImg" alt="">
+    <div class="viewer-stage">
+      <button id="viewerPrev" class="viewer-nav prev" type="button" aria-label="上一张">‹</button>
+      <img id="viewerImg" alt="">
+      <button id="viewerNext" class="viewer-nav next" type="button" aria-label="下一张">›</button>
+    </div>
   </div>
+
+  <div id="toast" class="toast" hidden></div>
 
   <div id="login" class="overlay" hidden>
     <form id="loginForm" class="card">
@@ -586,6 +661,10 @@
   const viewerDownload = $("#viewerDownload");
   const viewerDelete = $("#viewerDelete");
   const viewerClose = $("#viewerClose");
+  const viewerMeta = $("#viewerMeta");
+  const viewerPrev = $("#viewerPrev");
+  const viewerNext = $("#viewerNext");
+  const toast = $("#toast");
 
   /* ---------- 配置 ---------- */
 
@@ -605,6 +684,9 @@
   const KEY_STORE = "sync_e2e";
   const MIN_PASS_LEN = 6;
   const DEFAULT_PLACEHOLDER = docEl.getAttribute("placeholder");
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+
+  if (coarsePointer) viewerDownload.textContent = "保存";
 
   const state = {
     token: null,
@@ -1284,12 +1366,27 @@
       pic.alt = img.name || "图片";
       pic.loading = "lazy";
 
-      const del = document.createElement("span");
-      del.className = "thumb-del";
-      del.textContent = "×";
-      del.title = "删除";
+      const actions = document.createElement("div");
+      actions.className = "thumb-actions";
 
-      card.append(pic, del);
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "thumb-btn";
+      download.dataset.act = "download";
+      download.title = "下载";
+      download.setAttribute("aria-label", "下载图片");
+      download.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "thumb-btn";
+      remove.dataset.act = "delete";
+      remove.title = "删除";
+      remove.setAttribute("aria-label", "删除图片");
+      remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+      actions.append(download, remove);
+      card.append(pic, actions);
       gallery.append(card);
 
       loadThumb(state.media.noteId, img)
@@ -1331,50 +1428,114 @@
     mediaCache.clear();
   }
 
-  async function openViewer(img) {
+  function safeFileName(name) {
+    const cleaned = String(name || "photo.jpg")
+      .replace(/[\\/:*?"<>|\r\n]+/g, "_")
+      .trim();
+    return cleaned || "photo.jpg";
+  }
+
+  function formatSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n <= 0) return "";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+    return (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  function triggerDownload(url, name) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.rel = "noopener";
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  let toastTimer = 0;
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 2400);
+  }
+
+  let viewerRequest = 0;
+
+  async function showViewerAt(index) {
+    const images = state.media.images || [];
+    if (!images.length) return;
+
+    const count = images.length;
+    index = ((index % count) + count) % count;
+    const img = images[index];
     const noteId = state.media.noteId;
-    if (!noteId) return;
+    const request = ++viewerRequest;
+
     try {
       const entry = await loadThumb(noteId, img);
-      state.viewerImage = { noteId, img, entry };
+      if (request !== viewerRequest) return;
+
+      state.viewerImage = { noteId, img, entry, index };
       viewerImg.src = entry.url;
       viewerImg.alt = img.name || "图片";
       viewerName.textContent = img.name || "图片";
+
+      const parts = [(index + 1) + " / " + count];
+      if (img.w && img.h) parts.push(img.w + "×" + img.h);
+      if (img.size) parts.push(formatSize(img.size));
+      viewerMeta.textContent = parts.join(" · ");
+
       viewer.hidden = false;
+      viewerPrev.hidden = count <= 1;
+      viewerNext.hidden = count <= 1;
     } catch (err) {
-      alert("图片加载失败");
+      if (request === viewerRequest) alert("图片加载失败");
     }
   }
 
+  function openViewer(img) {
+    const index = state.media.images.findIndex((x) => x.id === img.id);
+    showViewerAt(index >= 0 ? index : 0);
+  }
+
   function closeViewer() {
+    viewerRequest++;
     viewer.hidden = true;
     viewerImg.removeAttribute("src");
     state.viewerImage = null;
   }
 
-  async function downloadViewerImage() {
+  function downloadViewerImage() {
     const current = state.viewerImage;
     if (!current) return;
 
-    const { entry, img } = current;
-    const name = img.name || entry.name || "photo.jpg";
+    const entry = current.entry;
+    const name = safeFileName(current.img.name || entry.name || "photo.jpg");
+    const type = entry.type || "image/jpeg";
 
-    try {
-      const file = new File([entry.blob], name, { type: entry.type || "image/jpeg" });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: name });
-        return;
-      }
-    } catch (err) {
-      if (err && err.name === "AbortError") return;
+    if (coarsePointer && navigator.canShare) {
+      try {
+        const file = new File([entry.blob], name, { type });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: name }).catch(() => {});
+          return;
+        }
+      } catch (err) { /* fall through */ }
     }
 
-    const a = document.createElement("a");
-    a.href = entry.url;
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
+    triggerDownload(entry.url, name);
+    showToast("已开始下载：" + name);
+  }
+
+  function viewerStep(delta) {
+    const current = state.viewerImage;
+    if (!current) return;
+    showViewerAt(current.index + delta);
   }
 
   async function deleteMediaFile(noteId, img) {
@@ -1418,6 +1579,7 @@
 
       if (state.viewerImage && state.viewerImage.img.id === img.id) closeViewer();
       renderGallery();
+      showToast("已删除图片");
     } catch (err) {
       if (err.status === 401) {
         forgetToken();
@@ -2266,12 +2428,29 @@
   });
 
   gallery.addEventListener("click", (e) => {
-    const del = e.target.closest(".thumb-del");
-    if (del) {
+    const action = e.target.closest(".thumb-btn");
+    if (action) {
       e.stopPropagation();
-      const card = del.closest(".thumb");
+      const card = action.closest(".thumb");
       const img = card && state.media.images.find((x) => x.id === card.dataset.id);
-      if (img) deleteImage(img);
+      if (!img) return;
+
+      if (action.dataset.act === "download") {
+        if (coarsePointer) {
+          openViewer(img);
+          return;
+        }
+        const pic = card.querySelector("img");
+        const name = safeFileName(img.name || "photo.jpg");
+        if (pic && pic.src.startsWith("blob:")) {
+          triggerDownload(pic.src, name);
+          showToast("已开始下载：" + name);
+        } else {
+          openViewer(img);
+        }
+      } else {
+        deleteImage(img);
+      }
       return;
     }
 
@@ -2282,6 +2461,7 @@
   });
 
   gallery.addEventListener("keydown", (e) => {
+    if (e.target.closest(".thumb-btn")) return;
     if (e.key !== "Enter" && e.key !== " ") return;
     const card = e.target.closest(".thumb");
     if (!card) return;
@@ -2295,11 +2475,39 @@
   viewerDelete.addEventListener("click", () => {
     if (state.viewerImage) deleteImage(state.viewerImage.img);
   });
+  viewerPrev.addEventListener("click", () => viewerStep(-1));
+  viewerNext.addEventListener("click", () => viewerStep(1));
   viewer.addEventListener("click", (e) => {
-    if (e.target === viewer) closeViewer();
+    if (e.target === viewer || e.target.classList.contains("viewer-stage")) closeViewer();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !viewer.hidden) closeViewer();
+    if (viewer.hidden) return;
+
+    if (e.key === "Escape") {
+      closeViewer();
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      viewerStep(-1);
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      viewerStep(1);
+      return;
+    }
+    if (e.key === "d" || e.key === "D") {
+      e.preventDefault();
+      downloadViewerImage();
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (state.viewerImage) {
+        e.preventDefault();
+        deleteImage(state.viewerImage.img);
+      }
+    }
   });
 
   toggleSidebarBtn.addEventListener("click", () => {
