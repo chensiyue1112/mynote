@@ -262,20 +262,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 图片 */
-  .media {
-    flex: none;
-    padding: 8px 14px 10px;
-    border-top: 1px solid var(--line);
-    background: var(--panel);
-  }
-  .media-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .media-title { font-size: 12px; color: var(--muted); }
+  /* 图片 / 文件 */
   .mini-btn {
     appearance: none;
     border: 1px solid var(--line);
@@ -288,15 +275,6 @@
   }
   .mini-btn:hover { border-color: #3a4352; }
   .mini-btn:disabled { opacity: .5; cursor: default; }
-  .gallery {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-    gap: 8px;
-    padding-top: 8px;
-    max-height: 200px;
-    overflow-y: auto;
-  }
-  .gallery[hidden] { display: none; }
   .thumb {
     position: relative;
     aspect-ratio: 1;
@@ -501,11 +479,165 @@
     .note-del { opacity: 1; }
     .note-edit { opacity: 1; }
     .thumb-actions { opacity: 1; }
-    .gallery { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); max-height: 168px; }
     #doc { padding: 14px 16px 20px; }
     .status { font-size: 11px; }
     .topbar { padding-left: 8px; padding-right: 8px; }
   }
+
+  /* ---------- 功能导航 ---------- */
+  .app-nav {
+    flex: none;
+    display: flex;
+    gap: 4px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .app-nav button {
+    flex: 1 1 0;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .app-nav button:hover { color: var(--fg); }
+  .app-nav button.active { background: var(--panel-2); color: var(--fg); font-weight: 600; }
+  .view-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; letter-spacing: .2px; }
+  @media (min-width: 761px) {
+    .app-nav { justify-content: flex-start; padding-left: 14px; }
+    .app-nav button { flex: 0 0 auto; padding: 0 20px; }
+  }
+
+  /* ---------- 视图容器 ---------- */
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .view[hidden] { display: none; }
+  .empty {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 40px 24px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    line-height: 1.9;
+  }
+  .empty[hidden] { display: none; }
+  .empty b { display: block; color: var(--fg); font-size: 15px; margin-bottom: 6px; }
+
+  /* ---------- 相册 ---------- */
+  .album-grid {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    align-content: start;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+    padding: 12px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+  .album-grid .thumb { aspect-ratio: 1; }
+
+  /* ---------- 文件 ---------- */
+  .file-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--panel);
+  }
+  .file-badge {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--panel-2);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .3px;
+  }
+  .file-main { flex: 1; min-width: 0; }
+  .file-name {
+    display: block;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-meta { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+  .file-actions { display: flex; gap: 6px; flex: none; }
+  .file-actions .mini-btn { padding: 5px 9px; }
+  .view.drop { outline: 2px dashed var(--accent); outline-offset: -10px; }
+
+  /* ---------- 文件查看 ---------- */
+  .file-view {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .file-view[hidden] { display: none; }
+  .file-view-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .file-view-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .file-view-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    margin: 0;
+    padding: 14px 16px calc(20px + env(safe-area-inset-bottom));
+    font: 13px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--fg);
+  }
+
+  /* 非笔记视图：隐藏笔记专用 UI，侧栏让位给相册/文件 */
+  body[data-view="album"] #sidebar,
+  body[data-view="files"] #sidebar { display: none; }
+  body[data-view="album"] #title,
+  body[data-view="album"] #menuBtn,
+  body[data-view="album"] #toggleSidebar,
+  body[data-view="album"] #banner,
+  body[data-view="album"] #doc,
+  body[data-view="album"] footer,
+  body[data-view="files"] #title,
+  body[data-view="files"] #menuBtn,
+  body[data-view="files"] #toggleSidebar,
+  body[data-view="files"] #banner,
+  body[data-view="files"] #doc,
+  body[data-view="files"] footer { display: none; }
 </style>
 </head>
 <body>
@@ -521,9 +653,17 @@
   <div id="scrim" class="scrim" hidden></div>
 
   <main>
+    <nav id="appNav" class="app-nav" aria-label="功能切换">
+      <button type="button" data-view="note" class="active">笔记</button>
+      <button type="button" data-view="album">相册</button>
+      <button type="button" data-view="files">文件</button>
+    </nav>
+
     <div class="topbar">
       <button id="toggleSidebar" class="icon-btn mobile-only" type="button" title="笔记列表">☰</button>
       <input id="title" class="title-input" placeholder="无标题" autocomplete="off">
+      <span id="viewName" class="view-name" hidden>相册</span>
+      <button id="viewUpload" class="mini-btn" type="button" hidden>＋ 图片</button>
       <div id="status" class="status" title="连接中" aria-label="连接中"><i></i></div>
       <button id="menuBtn" class="icon-btn" type="button" title="菜单">⋯</button>
 
@@ -546,19 +686,26 @@
 
     <textarea id="doc" spellcheck="false" autocomplete="off" placeholder="在这里输入，另一端稍后会自动看到…"></textarea>
 
-    <section id="media" class="media">
-      <div class="media-head">
-        <span id="mediaTitle" class="media-title">图片</span>
-        <button id="addImages" class="mini-btn" type="button">＋ 图片</button>
-      </div>
-      <div id="gallery" class="gallery" hidden></div>
-      <input id="imageInput" type="file" accept="image/*" multiple hidden>
-    </section>
-
     <footer>
       <span id="meta">—</span>
       <span id="count"></span>
     </footer>
+
+    <section id="viewAlbum" class="view" hidden>
+      <div id="albumGrid" class="album-grid"></div>
+      <div id="albumEmpty" class="empty">
+        <div><b>还没有图片</b>点右上角「＋ 图片」上传，手机和电脑都能看到。</div>
+      </div>
+      <input id="imageInput" type="file" accept="image/*" multiple hidden>
+    </section>
+
+    <section id="viewFiles" class="view" hidden>
+      <div id="fileList" class="file-list"></div>
+      <div id="filesEmpty" class="empty">
+        <div><b>还没有文件</b>点右上角「＋ 文件」，或把文件直接拖进来。支持 .md、.txt 等小文件。</div>
+      </div>
+      <input id="fileInput" type="file" multiple hidden>
+    </section>
   </main>
 
   <div id="viewer" class="viewer" hidden>
@@ -576,6 +723,16 @@
       <img id="viewerImg" alt="">
       <button id="viewerNext" class="viewer-nav next" type="button" aria-label="下一张">›</button>
     </div>
+  </div>
+
+  <div id="fileView" class="file-view" hidden>
+    <div class="file-view-bar">
+      <span id="fileViewName" class="file-view-name"></span>
+      <button id="fileCopyBtn" class="viewer-btn" type="button">复制</button>
+      <button id="fileSaveBtn" class="viewer-btn" type="button">下载</button>
+      <button id="fileViewClose" class="viewer-btn" type="button">关闭</button>
+    </div>
+    <pre id="fileViewBody" class="file-view-body"></pre>
   </div>
 
   <div id="toast" class="toast" hidden></div>
@@ -651,10 +808,23 @@
   const cryptoCancel = $("#cryptoCancel");
   const cryptoOk = $("#cryptoOk");
 
-  const mediaTitle = $("#mediaTitle");
-  const addImagesBtn = $("#addImages");
   const imageInput = $("#imageInput");
-  const gallery = $("#gallery");
+  const fileInput = $("#fileInput");
+  const appNav = $("#appNav");
+  const viewName = $("#viewName");
+  const viewUpload = $("#viewUpload");
+  const viewAlbum = $("#viewAlbum");
+  const viewFiles = $("#viewFiles");
+  const albumGrid = $("#albumGrid");
+  const albumEmpty = $("#albumEmpty");
+  const fileListEl = $("#fileList");
+  const filesEmpty = $("#filesEmpty");
+  const fileView = $("#fileView");
+  const fileViewName = $("#fileViewName");
+  const fileViewBody = $("#fileViewBody");
+  const fileCopyBtn = $("#fileCopyBtn");
+  const fileSaveBtn = $("#fileSaveBtn");
+  const fileViewClose = $("#fileViewClose");
   const viewer = $("#viewer");
   const viewerImg = $("#viewerImg");
   const viewerName = $("#viewerName");
@@ -676,8 +846,16 @@
 
   const INDEX_PATH = "notes.json";
   const NOTE_DIR = "notes";
-  const POLL_MS = 20000;
-  const SAVE_DEBOUNCE = 2500;
+  const ALBUM_INDEX = "album/index.json";
+  const ALBUM_DIR = "album";
+  const FILES_INDEX = "files/index.json";
+  const FILES_DIR = "files";
+  const MEDIA_CACHE = "sync-media-v1";
+  const NOTES_CACHE = "sync_notes_cache";
+  const LAST_NOTE = "sync_last_note";
+  const MAX_FILE = 2 * 1024 * 1024;
+  const POLL_MS = 10000;
+  const SAVE_DEBOUNCE = 800;
   const TITLE_DEBOUNCE = 800;
   const MAX_CHARS = 300000;
   const TOKEN_STORE = "sync_gh_token";
@@ -711,12 +889,18 @@
     encrypted: false,
     key: null,
     salt: null,
-    media: { noteId: null, images: [], sha: null, sig: "" },
     uploading: false,
     viewerImage: null,
+    view: "note",
+    album: { images: [], sha: null, etag: "", loaded: false, loading: false },
+    files: { items: [], sha: null, etag: "", loaded: false, loading: false },
+    fileView: null,
+    notesEtag: "",
+    noteEtag: "",
   };
 
-  const mediaCache = new Map();
+  const mediaUrls = new Map();
+  const mediaBlobs = new Map();
 
   let cryptoMode = "set";
 
@@ -822,12 +1006,16 @@
     if (json.default_branch) GH.branch = json.default_branch;
   }
 
-  async function ghGetFile(path) {
+  async function ghGetFile(path, etag) {
+    const headers = ghHeaders();
+    if (etag) headers["if-none-match"] = etag;
+
     const res = await ghFetch(
       ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch),
-      { headers: ghHeaders(), cache: "no-store" },
+      { headers, cache: "no-store" },
       45000,
     );
+    if (res.status === 304) return { notModified: true };
     if (res.status === 401) throw { status: 401 };
     if (res.status === 403) throw { status: 403 };
     if (res.status === 404) return null;
@@ -835,7 +1023,21 @@
 
     const json = await res.json();
     if (json.encoding === "none" || !json.content) throw { status: 413 };
-    return { text: b64ToUtf8(json.content), sha: json.sha };
+    return { text: b64ToUtf8(json.content), sha: json.sha, etag: res.headers.get("etag") || "" };
+  }
+
+  /** 取原始字节，避免 base64 的 33% 膨胀和解码开销 */
+  async function ghGetRaw(path, type) {
+    const res = await ghFetch(
+      ghUrl(path) + "?ref=" + encodeURIComponent(GH.branch),
+      { headers: { ...ghHeaders(), accept: "application/vnd.github.raw" }, cache: "no-store" },
+      45000,
+    );
+    if (res.status === 401) throw { status: 401 };
+    if (res.status === 403) throw { status: 403 };
+    if (res.status === 404) return null;
+    if (!res.ok) throw { status: res.status };
+    return new Blob([await res.arrayBuffer()], { type: type || "application/octet-stream" });
   }
 
   function ghPutFile(path, text, sha, message) {
@@ -907,9 +1109,10 @@
 
   /* ---------- 索引 ---------- */
 
-  async function readIndex() {
-    const file = await ghGetFile(INDEX_PATH);
-    if (!file) return { notes: [], sha: null };
+  async function readIndex(etag) {
+    const file = await ghGetFile(INDEX_PATH, etag);
+    if (!file) return { notes: [], sha: null, etag: "", notModified: false };
+    if (file.notModified) return { notModified: true, etag };
 
     let obj = {};
     try {
@@ -925,7 +1128,8 @@
             pinned: n.pinned === true,
           }))
       : [];
-    return { notes, sha: file.sha };
+    cacheNotes(notes);
+    return { notes, sha: file.sha, etag: file.etag };
   }
 
   async function mutateIndex(fn) {
@@ -953,9 +1157,10 @@
     return NOTE_DIR + "/" + id + ".json";
   }
 
-  async function readNote(id) {
-    const file = await ghGetFile(notePath(id));
+  async function readNote(id, etag) {
+    const file = await ghGetFile(notePath(id), etag);
     if (!file) return null;
+    if (file.notModified) return { notModified: true, etag };
 
     let obj = {};
     try {
@@ -968,6 +1173,7 @@
       rev: Number(obj.rev) || 0,
       updatedAt: Number(obj.updatedAt) || 0,
       sha: file.sha,
+      etag: file.etag,
     };
   }
 
@@ -1052,10 +1258,6 @@
           sha,
           "media: index",
         );
-        if (state.media.noteId === noteId) {
-          state.media = { noteId, images: next, sha: saved.sha, sig: JSON.stringify(next) };
-          renderGallery();
-        }
         return true;
       } catch (err) {
         if (err.status === 409 && attempt === 0) continue;
@@ -1248,7 +1450,6 @@
     metaEl.textContent = "#" + doc.rev + " · 已解锁 " + fmt(doc.updatedAt);
     setStatus("ok", "已同步");
     updateCryptoBtn();
-    if (state.current) loadMedia(state.current.id).catch(() => {});
   }
 
   function openCrypto(mode) {
@@ -1345,88 +1546,7 @@
     updatePinLabel();
   }
 
-  function renderGallery() {
-    const images = state.media.images || [];
-
-    if (!state.uploading) {
-      mediaTitle.textContent = "图片" + (images.length ? " " + images.length : "");
-    }
-    gallery.hidden = images.length === 0;
-    gallery.textContent = "";
-
-    for (const img of images) {
-      const card = document.createElement("div");
-      card.className = "thumb";
-      card.dataset.id = img.id;
-      card.tabIndex = 0;
-      card.setAttribute("role", "button");
-      card.setAttribute("aria-label", img.name || "图片");
-
-      const pic = document.createElement("img");
-      pic.alt = img.name || "图片";
-      pic.loading = "lazy";
-
-      const actions = document.createElement("div");
-      actions.className = "thumb-actions";
-
-      const download = document.createElement("button");
-      download.type = "button";
-      download.className = "thumb-btn";
-      download.dataset.act = "download";
-      download.title = "下载";
-      download.setAttribute("aria-label", "下载图片");
-      download.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
-
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "thumb-btn";
-      remove.dataset.act = "delete";
-      remove.title = "删除";
-      remove.setAttribute("aria-label", "删除图片");
-      remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-
-      actions.append(download, remove);
-      card.append(pic, actions);
-      gallery.append(card);
-
-      loadThumb(state.media.noteId, img)
-        .then((entry) => {
-          pic.src = entry.url;
-        })
-        .catch(() => {
-          pic.alt = "加载失败";
-        });
-    }
-  }
-
-  async function loadThumb(noteId, img) {
-    if (!noteId) throw new Error("no_note");
-    const key = noteId + "/" + img.id + ":" + (img.sha || "");
-    const cached = mediaCache.get(key);
-    if (cached) return cached;
-
-    const file = await ghGetBase64(mediaImagePath(noteId, img.id));
-    if (!file) throw new Error("missing");
-
-    const blob = b64ToBlob(file.base64, img.type || "image/jpeg");
-    const entry = {
-      url: URL.createObjectURL(blob),
-      blob,
-      name: img.name || "photo.jpg",
-      type: img.type || "image/jpeg",
-    };
-    mediaCache.set(key, entry);
-    return entry;
-  }
-
-  function revokeMediaCache() {
-    for (const entry of mediaCache.values()) {
-      try {
-        URL.revokeObjectURL(entry.url);
-      } catch (err) { /* ignore */ }
-    }
-    mediaCache.clear();
-  }
+  /* ---------- 通用小工具 ---------- */
 
   function safeFileName(name) {
     const cleaned = String(name || "photo.jpg")
@@ -1464,28 +1584,377 @@
     }, 2400);
   }
 
+  /* ---------- 通用：错误提示 / 本地缓存 ---------- */
+
+  function handleApiError(err, fallback) {
+    if (err && err.status === 401) {
+      forgetToken();
+      showLogin("Token 无效或已过期，请重新输入");
+      return;
+    }
+    if (err && err.status === 403) {
+      setStatus("err", "GitHub 限流");
+      showToast("GitHub 接口限流，请稍后再试");
+      return;
+    }
+    setStatus("err", fallback);
+    showToast(friendlyError(err, fallback));
+  }
+
+  function cacheNotes(notes) {
+    try {
+      localStorage.setItem(NOTES_CACHE, JSON.stringify(notes));
+    } catch (err) { /* 隐私模式可能不可写 */ }
+  }
+
+  function cachedNotes() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(NOTES_CACHE) || "null");
+      if (!Array.isArray(raw)) return [];
+      return raw.filter((n) => n && typeof n.id === "string" && n.id);
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function rememberNote(id) {
+    try {
+      localStorage.setItem(LAST_NOTE, id);
+    } catch (err) { /* ignore */ }
+  }
+
+  function lastNoteId() {
+    try {
+      return localStorage.getItem(LAST_NOTE) || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  /* ---------- 媒体字节：raw 接口 + Cache API ---------- */
+
+  function mediaKey(entry, thumb) {
+    return (thumb ? "t:" : "f:") + (entry.sha || entry.id);
+  }
+
+  function blobUrl(key, blob) {
+    let url = mediaUrls.get(key);
+    if (!url) {
+      url = URL.createObjectURL(blob);
+      mediaUrls.set(key, url);
+    }
+    return url;
+  }
+
+  function cacheKeyFor(key) {
+    return new URL("__media/" + encodeURIComponent(key), location.href).href;
+  }
+
+  async function cacheRead(key) {
+    if (!("caches" in window)) return null;
+    try {
+      const cache = await caches.open(MEDIA_CACHE);
+      const hit = await cache.match(cacheKeyFor(key));
+      return hit ? hit.blob() : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function cacheWrite(key, blob) {
+    if (!("caches" in window)) return;
+    caches
+      .open(MEDIA_CACHE)
+      .then((cache) =>
+        cache.put(
+          cacheKeyFor(key),
+          new Response(blob, { headers: { "content-type": blob.type || "application/octet-stream" } }),
+        ),
+      )
+      .catch(() => {});
+  }
+
+  function cacheDrop(key) {
+    if (!("caches" in window)) return;
+    caches.open(MEDIA_CACHE).then((cache) => cache.delete(cacheKeyFor(key))).catch(() => {});
+  }
+
+  function revokeMediaCache() {
+    for (const url of mediaUrls.values()) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch (err) { /* ignore */ }
+    }
+    mediaUrls.clear();
+    mediaBlobs.clear();
+  }
+
+  /* ---------- 相册（独立于笔记） ---------- */
+
+  function albumPath(entry) {
+    return entry.path || ALBUM_DIR + "/" + entry.id + ".jpg";
+  }
+
+  function albumThumbPath(entry) {
+    return entry.thumbPath || albumPath(entry);
+  }
+
+  function normalizeImage(x) {
+    return {
+      id: String(x.id),
+      name: typeof x.name === "string" ? x.name : "image.jpg",
+      type: typeof x.type === "string" ? x.type : "image/jpeg",
+      size: Number(x.size) || 0,
+      w: Number(x.w) || 0,
+      h: Number(x.h) || 0,
+      sha: typeof x.sha === "string" ? x.sha : "",
+      createdAt: Number(x.createdAt) || 0,
+      path: typeof x.path === "string" ? x.path : "",
+      thumbPath: typeof x.thumbPath === "string" ? x.thumbPath : "",
+      noteId: typeof x.noteId === "string" ? x.noteId : "",
+    };
+  }
+
+  async function readAlbumIndex(etag) {
+    const file = await ghGetFile(ALBUM_INDEX, etag);
+    if (!file) return { images: [], sha: null, etag: "", missing: true, notModified: false };
+    if (file.notModified) return { notModified: true, etag };
+
+    let obj = {};
+    try {
+      obj = JSON.parse(file.text);
+    } catch (err) {
+      obj = {};
+    }
+    const images = Array.isArray(obj.images)
+      ? obj.images.filter((x) => x && typeof x.id === "string" && x.id).map(normalizeImage)
+      : [];
+    return { images, sha: file.sha, etag: file.etag || "", missing: false, notModified: false };
+  }
+
+  async function mutateAlbum(fn) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { images, sha } = await readAlbumIndex();
+      const next = fn(images.map((x) => ({ ...x })));
+      if (!next) return true;
+
+      try {
+        const saved = await ghPutFile(
+          ALBUM_INDEX,
+          JSON.stringify({ adopted: true, images: next }),
+          sha,
+          "album: index",
+        );
+        state.album = {
+          images: next,
+          sha: saved.sha,
+          etag: "",
+          loaded: true,
+          loading: false,
+        };
+        renderAlbum();
+        return true;
+      } catch (err) {
+        if (err.status === 409 && attempt === 0) continue;
+        throw err;
+      }
+    }
+    return false;
+  }
+
+  /** 旧版图片挂在每篇笔记下；首次打开相册时一次性接管，字节不搬家，只记原路径 */
+  async function adoptLegacyImages() {
+    const notes = state.index.length ? state.index : (await readIndex()).notes;
+    const out = [];
+
+    const medias = await Promise.all(
+      notes.map((note) => readMediaIndex(note.id).catch(() => null)),
+    );
+
+    notes.forEach((note, i) => {
+      const media = medias[i];
+      if (!media || !media.images.length) return;
+      for (const img of media.images) {
+        out.push({
+          ...normalizeImage(img),
+          path: mediaImagePath(note.id, img.id),
+          noteId: note.id,
+        });
+      }
+    });
+
+    const saved = await ghPutFile(
+      ALBUM_INDEX,
+      JSON.stringify({ adopted: true, images: out }),
+      null,
+      out.length ? "album: adopt" : "album: init",
+    );
+    state.album = { images: out, sha: saved.sha, etag: "", loaded: true, loading: false };
+    renderAlbum();
+  }
+
+  async function loadAlbum(force) {
+    if (!state.token) return;
+    if (state.album.loading) return;
+    if (state.album.loaded && !force) {
+      renderAlbum();
+      return;
+    }
+
+    state.album.loading = true;
+    try {
+      const res = await readAlbumIndex(state.album.etag);
+      if (res.missing) {
+        await adoptLegacyImages();
+        return;
+      }
+      if (res.notModified) return;
+      state.album = {
+        images: res.images,
+        sha: res.sha,
+        etag: res.etag || "",
+        loaded: true,
+        loading: false,
+      };
+      renderAlbum();
+    } catch (err) {
+      handleApiError(err, "相册加载失败");
+    } finally {
+      state.album.loading = false;
+    }
+  }
+
+  function renderAlbum() {
+    const images = state.album.images || [];
+    if (state.view === "album") {
+      viewName.textContent = "相册" + (images.length ? " " + images.length : "");
+    }
+    albumEmpty.hidden = images.length > 0;
+    albumGrid.textContent = "";
+
+    const frag = document.createDocumentFragment();
+    for (const img of images) {
+      const card = document.createElement("div");
+      card.className = "thumb";
+      card.dataset.id = img.id;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", img.name || "图片");
+
+      const pic = document.createElement("img");
+      pic.alt = img.name || "图片";
+      pic.loading = "lazy";
+      pic.decoding = "async";
+
+      const actions = document.createElement("div");
+      actions.className = "thumb-actions";
+
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "thumb-btn";
+      download.dataset.act = "download";
+      download.title = "下载";
+      download.setAttribute("aria-label", "下载图片");
+      download.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "thumb-btn";
+      remove.dataset.act = "delete";
+      remove.title = "删除";
+      remove.setAttribute("aria-label", "删除图片");
+      remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+      actions.append(download, remove);
+      card.append(pic, actions);
+      frag.append(card);
+
+      loadImageBlob(img, true)
+        .then((blob) => {
+          pic.src = blobUrl(mediaKey(img, true), blob);
+        })
+        .catch(() => {
+          pic.alt = "加载失败";
+        });
+    }
+    albumGrid.append(frag);
+  }
+
+  async function loadImageBlob(entry, thumb) {
+    const key = mediaKey(entry, thumb);
+    const memory = mediaBlobs.get(key);
+    if (memory) return memory;
+
+    let blob = await cacheRead(key);
+    if (!blob) {
+      blob = await ghGetRaw(thumb ? albumThumbPath(entry) : albumPath(entry), entry.type || "image/jpeg");
+      if (!blob) throw new Error("missing");
+      cacheWrite(key, blob);
+    }
+    mediaBlobs.set(key, blob);
+    return blob;
+  }
+
+  async function deleteAlbumImage(img) {
+    if (!confirm("删除这张图片？")) return;
+
+    try {
+      await mutateAlbum((images) => images.filter((x) => x.id !== img.id));
+
+      const paths = [albumPath(img)];
+      if (img.thumbPath) paths.push(img.thumbPath);
+
+      for (const path of paths) {
+        try {
+          const target = path === albumPath(img) && img.sha ? { sha: img.sha } : await ghGetFile(path);
+          if (target) await ghDeleteFile(path, target.sha, "album: delete");
+        } catch (err) {
+          console.error("delete image file failed:", err);
+        }
+      }
+
+      for (const thumb of [false, true]) {
+        const key = mediaKey(img, thumb);
+        const url = mediaUrls.get(key);
+        if (url) {
+          URL.revokeObjectURL(url);
+          mediaUrls.delete(key);
+        }
+        mediaBlobs.delete(key);
+        cacheDrop(key);
+      }
+
+      if (state.viewerImage && state.viewerImage.img.id === img.id) closeViewer();
+      renderAlbum();
+      showToast("已删除图片");
+    } catch (err) {
+      handleApiError(err, "删除失败");
+    }
+  }
+
+  /* ---------- 图片查看器 ---------- */
+
   let viewerRequest = 0;
 
   async function showViewerAt(index) {
-    const images = state.media.images || [];
+    const images = state.album.images || [];
     if (!images.length) return;
 
     const count = images.length;
     index = ((index % count) + count) % count;
     const img = images[index];
-    const noteId = state.media.noteId;
     const request = ++viewerRequest;
 
     try {
-      const entry = await loadThumb(noteId, img);
+      const blob = await loadImageBlob(img, false);
       if (request !== viewerRequest) return;
 
-      state.viewerImage = { noteId, img, entry, index };
-      viewerImg.src = entry.url;
+      state.viewerImage = { img, blob, index };
+      viewerImg.src = blobUrl(mediaKey(img, false), blob);
       viewerImg.alt = img.name || "图片";
       viewerName.textContent = img.name || "图片";
 
-      const parts = [(index + 1) + " / " + count];
+      const parts = [index + 1 + " / " + count];
       if (img.w && img.h) parts.push(img.w + "×" + img.h);
       if (img.size) parts.push(formatSize(img.size));
       viewerMeta.textContent = parts.join(" · ");
@@ -1494,12 +1963,12 @@
       viewerPrev.hidden = count <= 1;
       viewerNext.hidden = count <= 1;
     } catch (err) {
-      if (request === viewerRequest) alert("图片加载失败");
+      if (request === viewerRequest) showToast("图片加载失败");
     }
   }
 
   function openViewer(img) {
-    const index = state.media.images.findIndex((x) => x.id === img.id);
+    const index = state.album.images.findIndex((x) => x.id === img.id);
     showViewerAt(index >= 0 ? index : 0);
   }
 
@@ -1514,13 +1983,12 @@
     const current = state.viewerImage;
     if (!current) return;
 
-    const entry = current.entry;
-    const name = safeFileName(current.img.name || entry.name || "photo.jpg");
-    const type = entry.type || "image/jpeg";
+    const name = safeFileName(current.img.name || "image.jpg");
+    const type = current.img.type || "image/jpeg";
 
     if (coarsePointer && navigator.canShare) {
       try {
-        const file = new File([entry.blob], name, { type });
+        const file = new File([current.blob], name, { type });
         if (navigator.canShare({ files: [file] })) {
           navigator.share({ files: [file], title: name }).catch(() => {});
           return;
@@ -1528,7 +1996,7 @@
       } catch (err) { /* fall through */ }
     }
 
-    triggerDownload(entry.url, name);
+    triggerDownload(blobUrl(mediaKey(current.img, false), current.blob), name);
     showToast("已开始下载：" + name);
   }
 
@@ -1538,94 +2006,272 @@
     showViewerAt(current.index + delta);
   }
 
-  async function deleteMediaFile(noteId, img) {
-    let sha = img.sha;
+  /* ---------- 文件传输 ---------- */
 
-    if (!sha) {
-      const file = await ghGetFile(mediaImagePath(noteId, img.id));
-      if (!file) return;
-      sha = file.sha;
-    }
-
-    try {
-      await ghDeleteFile(mediaImagePath(noteId, img.id), sha, "media: delete");
-    } catch (err) {
-      if (err.status !== 409) throw err;
-      const file = await ghGetFile(mediaImagePath(noteId, img.id));
-      if (file) await ghDeleteFile(mediaImagePath(noteId, img.id), file.sha, "media: delete");
-    }
+  function filePath(entry) {
+    return entry.path || FILES_DIR + "/" + entry.id + "-" + safeFileName(entry.name);
   }
 
-  async function deleteImage(img) {
-    const noteId = state.media.noteId;
-    if (!noteId) return;
-    if (!confirm("删除这张图片？")) return;
+  function normalizeFile(x) {
+    return {
+      id: String(x.id),
+      name: typeof x.name === "string" ? x.name : "file",
+      type: typeof x.type === "string" ? x.type : "",
+      size: Number(x.size) || 0,
+      sha: typeof x.sha === "string" ? x.sha : "",
+      createdAt: Number(x.createdAt) || 0,
+      path: typeof x.path === "string" ? x.path : "",
+    };
+  }
 
+  async function readFilesIndex(etag) {
+    const file = await ghGetFile(FILES_INDEX, etag);
+    if (!file) return { items: [], sha: null, etag: "", missing: true, notModified: false };
+    if (file.notModified) return { notModified: true, etag };
+
+    let obj = {};
     try {
-      await mutateMedia(noteId, (images) => images.filter((x) => x.id !== img.id));
+      obj = JSON.parse(file.text);
+    } catch (err) {
+      obj = {};
+    }
+    const items = Array.isArray(obj.files)
+      ? obj.files.filter((x) => x && typeof x.id === "string" && x.id).map(normalizeFile)
+      : [];
+    return { items, sha: file.sha, etag: file.etag || "", missing: false, notModified: false };
+  }
 
-      const key = noteId + "/" + img.id + ":" + (img.sha || "");
-      const cached = mediaCache.get(key);
-      if (cached) {
-        URL.revokeObjectURL(cached.url);
-        mediaCache.delete(key);
-      }
+  async function mutateFiles(fn) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { items, sha, missing } = await readFilesIndex();
+      const next = fn(items.map((x) => ({ ...x })));
+      if (!next) return true;
 
       try {
-        await deleteMediaFile(noteId, img);
+        const saved = await ghPutFile(
+          FILES_INDEX,
+          JSON.stringify({ files: next }),
+          missing ? null : sha,
+          "files: index",
+        );
+        state.files = { items: next, sha: saved.sha, etag: "", loaded: true, loading: false };
+        renderFiles();
+        return true;
       } catch (err) {
-        console.error("delete image file failed:", err);
-      }
-
-      if (state.viewerImage && state.viewerImage.img.id === img.id) closeViewer();
-      renderGallery();
-      showToast("已删除图片");
-    } catch (err) {
-      if (err.status === 401) {
-        forgetToken();
-        showLogin("Token 无效或已过期，请重新输入");
-      } else {
-        alert(friendlyError(err, "删除失败，请稍后重试"));
+        if (err.status === 409 && attempt === 0) continue;
+        throw err;
       }
     }
+    return false;
   }
 
-  async function cleanupMedia(noteId) {
+  async function loadFiles(force) {
+    if (!state.token) return;
+    if (state.files.loading) return;
+    if (state.files.loaded && !force) {
+      renderFiles();
+      return;
+    }
+
+    state.files.loading = true;
     try {
-      const { images } = await readMediaIndex(noteId);
-      for (const img of images) {
-        try {
-          await deleteMediaFile(noteId, img);
-        } catch (err) { /* ignore */ }
-      }
-      const file = await ghGetFile(mediaIndexPath(noteId));
-      if (file) await ghDeleteFile(mediaIndexPath(noteId), file.sha, "media: cleanup");
+      const res = await readFilesIndex(state.files.etag);
+      if (res.notModified) return;
+      state.files = {
+        items: res.items,
+        sha: res.sha,
+        etag: res.etag || "",
+        loaded: true,
+        loading: false,
+      };
+      renderFiles();
     } catch (err) {
-      console.error("cleanup media failed:", err);
+      handleApiError(err, "文件加载失败");
+    } finally {
+      state.files.loading = false;
     }
   }
 
-  function applyMediaData(noteId, media) {
-    if (!media || !state.current || state.current.id !== noteId) return;
-
-    const sig = JSON.stringify(media.images);
-    if (media.sha === state.media.sha && sig === state.media.sig) return;
-
-    state.media = { noteId, images: media.images, sha: media.sha, sig };
-    renderGallery();
+  function fileExt(name) {
+    const m = /\.([a-z0-9]{1,5})$/i.exec(String(name || ""));
+    return m ? m[1].toUpperCase() : "FILE";
   }
 
-  async function loadMedia(noteId) {
+  function renderFiles() {
+    const items = state.files.items || [];
+    if (state.view === "files") {
+      viewName.textContent = "文件" + (items.length ? " " + items.length : "");
+    }
+    filesEmpty.hidden = items.length > 0;
+    fileListEl.textContent = "";
+
+    const frag = document.createDocumentFragment();
+    for (const item of items) {
+      const row = document.createElement("div");
+      row.className = "file-row";
+      row.dataset.id = item.id;
+
+      const badge = document.createElement("span");
+      badge.className = "file-badge";
+      badge.textContent = fileExt(item.name);
+
+      const main = document.createElement("div");
+      main.className = "file-main";
+      const name = document.createElement("span");
+      name.className = "file-name";
+      name.textContent = item.name;
+      const meta = document.createElement("span");
+      meta.className = "file-meta";
+      meta.textContent = [formatSize(item.size), item.createdAt ? fmt(item.createdAt) : ""]
+        .filter(Boolean)
+        .join(" · ");
+      main.append(name, meta);
+
+      const actions = document.createElement("div");
+      actions.className = "file-actions";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "mini-btn";
+      open.dataset.act = "open";
+      open.textContent = "打开";
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "mini-btn";
+      del.dataset.act = "delete";
+      del.textContent = "删除";
+      actions.append(open, del);
+
+      row.append(badge, main, actions);
+      frag.append(row);
+    }
+    fileListEl.append(frag);
+  }
+
+  async function loadFileBlob(entry) {
+    const key = "file:" + (entry.sha || entry.id);
+    const memory = mediaBlobs.get(key);
+    if (memory) return memory;
+
+    let blob = await cacheRead(key);
+    if (!blob) {
+      blob = await ghGetRaw(filePath(entry), entry.type || "application/octet-stream");
+      if (!blob) throw new Error("missing");
+      cacheWrite(key, blob);
+    }
+    mediaBlobs.set(key, blob);
+    return blob;
+  }
+
+  function isTextFile(entry) {
+    if (/^text\//.test(entry.type || "")) return true;
+    return /\.(md|markdown|txt|json|csv|log|js|ts|css|html|htm|xml|yml|yaml|toml|ini|sh|py|conf)$/i.test(
+      entry.name || "",
+    );
+  }
+
+  async function openFileEntry(entry) {
     try {
-      const media = await readMediaIndex(noteId);
-      applyMediaData(noteId, media);
-    } catch (err) {
-      if (err.status === 401) {
-        forgetToken();
-        showLogin("Token 无效或已过期，请重新输入");
+      const blob = await loadFileBlob(entry);
+
+      if (!isTextFile(entry) || blob.size > 512 * 1024) {
+        triggerDownload(URL.createObjectURL(blob), safeFileName(entry.name));
+        showToast("已开始下载：" + entry.name);
+        return;
       }
+
+      const text = await blob.text();
+      state.fileView = { entry, blob, text };
+      fileViewName.textContent = entry.name;
+      fileViewBody.textContent = text;
+      fileView.hidden = false;
+    } catch (err) {
+      handleApiError(err, "打开失败");
     }
   }
+
+  function closeFileView() {
+    fileView.hidden = true;
+    fileViewBody.textContent = "";
+    state.fileView = null;
+  }
+
+  async function deleteFileEntry(entry) {
+    if (!confirm("删除「" + entry.name + "」？")) return;
+
+    try {
+      await mutateFiles((items) => items.filter((x) => x.id !== entry.id));
+
+      try {
+        const sha = entry.sha || (await ghGetFile(filePath(entry)) || {}).sha;
+        if (sha) await ghDeleteFile(filePath(entry), sha, "file: delete");
+      } catch (err) {
+        console.error("delete file failed:", err);
+      }
+
+      cacheDrop("file:" + (entry.sha || entry.id));
+      if (state.fileView && state.fileView.entry.id === entry.id) closeFileView();
+      renderFiles();
+      showToast("已删除文件");
+    } catch (err) {
+      handleApiError(err, "删除失败");
+    }
+  }
+
+  async function uploadFiles(fileList) {
+    if (state.uploading || !state.token) return;
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+
+    state.uploading = true;
+    setStatus("saving", "上传文件");
+    const total = files.length;
+    const entries = [];
+
+    try {
+      for (let i = 0; i < total; i++) {
+        const file = files[i];
+        viewUpload.textContent = "上传 " + (i + 1) + "/" + total;
+
+        if (file.size > MAX_FILE) {
+          showToast(file.name + " 超过 2MB，已跳过");
+          continue;
+        }
+
+        const id = randomId();
+        const name = safeFileName(file.name || "file");
+        const path = FILES_DIR + "/" + id + "-" + name;
+        const base64 = bytesToB64(new Uint8Array(await file.arrayBuffer()));
+        const saved = await ghPutBase64(path, base64, null, "file: upload");
+
+        entries.push({
+          id,
+          name,
+          type: file.type || "",
+          size: file.size,
+          sha: saved.sha || "",
+          path,
+          createdAt: Date.now(),
+        });
+
+        mediaBlobs.set("file:" + (saved.sha || id), file);
+      }
+
+      if (entries.length) await mutateFiles((items) => [...entries, ...items]);
+      setStatus("ok", "已同步");
+      showToast(entries.length > 1 ? "已上传 " + entries.length + " 个文件" : "已上传文件");
+    } catch (err) {
+      console.error("upload files failed:", err);
+      setStatus("err", "上传失败");
+      showToast(friendlyError(err, "上传失败，请稍后重试"));
+    } finally {
+      state.uploading = false;
+      viewUpload.textContent = "＋ 文件";
+      viewUpload.disabled = false;
+      renderFiles();
+    }
+  }
+
+  /* ---------- 图片压缩 ---------- */
 
   async function decodeImage(file) {
     if (window.createImageBitmap) {
@@ -1645,6 +2291,24 @@
     }
   }
 
+  function drawScaled(src, sw, sh, max, q) {
+    const scale = Math.min(1, max / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(src, 0, 0, w, h);
+
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob ? { blob, w, h } : null), "image/jpeg", q);
+    });
+  }
+
   async function compressImage(file) {
     if (!file.type || !file.type.startsWith("image/")) throw new Error("不是图片文件");
     if (file.size > 30 * 1024 * 1024) throw new Error("单张图片不能超过 30MB");
@@ -1660,102 +2324,155 @@
       { max: 800, q: 0.62 },
     ];
 
-    let blob = null;
-    let w = sw;
-    let h = sh;
-
+    let best = null;
     for (const attempt of attempts) {
-      const scale = Math.min(1, attempt.max / Math.max(sw, sh));
-      w = Math.max(1, Math.round(sw * scale));
-      h = Math.max(1, Math.round(sh * scale));
-
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(src, 0, 0, w, h);
-
-      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", attempt.q));
-      if (blob && blob.size <= 900 * 1024) break;
+      const out = await drawScaled(src, sw, sh, attempt.max, attempt.q);
+      if (!out) continue;
+      best = out;
+      if (out.blob.size <= 900 * 1024) break;
     }
 
+    // 顺手生成缩略图，网格只加载它
+    const thumb = await drawScaled(src, sw, sh, 480, 0.72);
     if (src.close) src.close();
-    if (!blob) throw new Error("图片处理失败");
-    if (blob.size > 900 * 1024) throw new Error("图片压缩后仍然太大，请换一张");
+
+    if (!best || !best.blob) throw new Error("图片处理失败");
+    if (best.blob.size > 900 * 1024) throw new Error("图片压缩后仍然太大，请换一张");
 
     const base = (file.name || "photo").replace(/\.[^.]+$/, "");
-    return { blob, w, h, name: base + ".jpg" };
+    return { blob: best.blob, w: best.w, h: best.h, name: base + ".jpg", thumb };
   }
 
   async function uploadImages(fileList) {
-    if (state.uploading || state.creating || !state.current) return;
+    if (state.uploading || !state.token) return;
 
-    const noteId = state.current.id;
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    if (files.length > 4) {
-      alert("一次最多上传 4 张，已选择前 4 张");
-      files.length = 4;
+    if (files.length > 6) {
+      showToast("一次最多上传 6 张，已选择前 6 张");
+      files.length = 6;
     }
 
     state.uploading = true;
-    addImagesBtn.disabled = true;
+    setStatus("saving", "处理图片");
     const total = files.length;
 
     try {
       const prepared = [];
       for (let i = 0; i < total; i++) {
-        mediaTitle.textContent = "处理中 " + (i + 1) + "/" + total;
+        viewUpload.textContent = "处理 " + (i + 1) + "/" + total;
         prepared.push(await compressImage(files[i]));
       }
 
       const entries = [];
       for (let i = 0; i < prepared.length; i++) {
-        mediaTitle.textContent = "上传中 " + (i + 1) + "/" + total;
-
+        viewUpload.textContent = "上传 " + (i + 1) + "/" + total;
         const item = prepared[i];
-        const imageId = randomId();
-        const base64 = bytesToB64(new Uint8Array(await item.blob.arrayBuffer()));
-        const saved = await ghPutBase64(
-          mediaImagePath(noteId, imageId),
-          base64,
+        const id = randomId();
+        const path = ALBUM_DIR + "/" + id + ".jpg";
+
+        const full = await ghPutBase64(
+          path,
+          bytesToB64(new Uint8Array(await item.blob.arrayBuffer())),
           null,
-          "image: upload",
+          "album: upload",
         );
 
-        const entry = {
-          id: imageId,
+        let thumbPath = "";
+        if (item.thumb && item.thumb.blob) {
+          thumbPath = ALBUM_DIR + "/" + id + ".thumb.jpg";
+          await ghPutBase64(
+            thumbPath,
+            bytesToB64(new Uint8Array(await item.thumb.blob.arrayBuffer())),
+            null,
+            "album: thumb",
+          );
+        }
+
+        entries.push({
+          id,
           name: item.name,
           type: "image/jpeg",
           size: item.blob.size,
           w: item.w,
           h: item.h,
-          sha: saved.sha || "",
+          sha: full.sha || "",
+          path,
+          thumbPath,
           createdAt: Date.now(),
-        };
-        entries.push(entry);
-
-        const key = noteId + "/" + imageId + ":" + (saved.sha || "");
-        mediaCache.set(key, {
-          url: URL.createObjectURL(item.blob),
-          blob: item.blob,
-          name: entry.name,
-          type: entry.type,
         });
       }
 
-      await mutateMedia(noteId, (images) => [...entries, ...images]);
+      await mutateAlbum((images) => [...entries, ...images]);
       setStatus("ok", "已同步");
+      showToast(entries.length > 1 ? "已上传 " + entries.length + " 张" : "已上传图片");
     } catch (err) {
       console.error("upload failed:", err);
       setStatus("err", "上传失败");
-      alert(friendlyError(err, "上传失败，请稍后重试"));
+      showToast(friendlyError(err, "上传失败，请稍后重试"));
     } finally {
       state.uploading = false;
-      addImagesBtn.disabled = false;
-      if (state.media.noteId === noteId) renderGallery();
+      viewUpload.textContent = "＋ 图片";
+      viewUpload.disabled = false;
+      renderAlbum();
+    }
+  }
+
+  /* ---------- 旧版笔记图片：清理 ---------- */
+
+  async function deleteLegacyMediaFile(noteId, img) {
+    let sha = img.sha;
+    if (!sha) {
+      const file = await ghGetFile(mediaImagePath(noteId, img.id));
+      if (!file) return;
+      sha = file.sha;
+    }
+
+    try {
+      await ghDeleteFile(mediaImagePath(noteId, img.id), sha, "media: delete");
+    } catch (err) {
+      if (err.status !== 409) throw err;
+      const file = await ghGetFile(mediaImagePath(noteId, img.id));
+      if (file) await ghDeleteFile(mediaImagePath(noteId, img.id), file.sha, "media: delete");
+    }
+  }
+
+  async function cleanupMedia(noteId) {
+    try {
+      const { images } = await readMediaIndex(noteId);
+      for (const img of images) {
+        try {
+          await deleteLegacyMediaFile(noteId, img);
+        } catch (err) { /* ignore */ }
+      }
+      const file = await ghGetFile(mediaIndexPath(noteId));
+      if (file) await ghDeleteFile(mediaIndexPath(noteId), file.sha, "media: cleanup");
+    } catch (err) {
+      console.error("cleanup media failed:", err);
+    }
+  }
+
+  /** 删除笔记时，把从它接管来的相册条目一起去掉，避免相册里出现破图 */
+  async function dropLegacyAlbumEntries(noteId) {
+    try {
+      const { images, sha } = await readAlbumIndex();
+      const next = images.filter((x) => x.noteId !== noteId);
+      if (next.length === images.length) return;
+
+      const saved = await ghPutFile(
+        ALBUM_INDEX,
+        JSON.stringify({ adopted: true, images: next }),
+        sha,
+        "album: note cleanup",
+      );
+      if (state.album.loaded) {
+        state.album.images = next;
+        state.album.sha = saved.sha;
+        state.album.etag = "";
+        renderAlbum();
+      }
+    } catch (err) {
+      console.error("drop album entries failed:", err);
     }
   }
 
@@ -1769,6 +2486,50 @@
   function hashId() {
     const m = location.hash.match(/^#\/n\/([a-z0-9]+)$/);
     return m ? m[1] : null;
+  }
+
+  function routeView() {
+    if (location.hash === "#/album") return { view: "album" };
+    if (location.hash === "#/files") return { view: "files" };
+    return { view: "note" };
+  }
+
+  function setView(view, opts = {}) {
+    state.view = view;
+    document.body.dataset.view = view;
+
+    for (const btn of appNav.querySelectorAll("button[data-view]")) {
+      btn.classList.toggle("active", btn.dataset.view === view);
+    }
+
+    const isNote = view === "note";
+    titleInput.hidden = !isNote;
+    menuBtn.hidden = !isNote;
+    viewName.hidden = isNote;
+    viewUpload.hidden = isNote;
+    viewAlbum.hidden = view !== "album";
+    viewFiles.hidden = view !== "files";
+    if (!isNote) closeMenu();
+
+    if (view === "album") {
+      viewName.textContent = "相册" + (state.album.images.length ? " " + state.album.images.length : "");
+      viewUpload.textContent = "＋ 图片";
+      if (!opts.skipLoad) loadAlbum();
+      return;
+    }
+    if (view === "files") {
+      viewName.textContent = "文件" + (state.files.items.length ? " " + state.files.items.length : "");
+      viewUpload.textContent = "＋ 文件";
+      if (!opts.skipLoad) loadFiles();
+      return;
+    }
+
+    viewName.textContent = "";
+    if (!opts.skipLoad && !state.loaded && state.index.length) {
+      const wanted = hashId() || lastNoteId();
+      const target = state.index.find((n) => n.id === wanted) || state.index[0];
+      selectNote(target.id, { force: true });
+    }
   }
 
   function closeSidebar() {
@@ -1787,12 +2548,14 @@
 
   /* ---------- 切换 / 新建 / 删除 ---------- */
 
-  async function refreshIndex() {
-    const { notes, sha } = await readIndex();
-    state.index = notes;
-    state.indexSha = sha;
+  async function refreshIndex(force) {
+    const res = await readIndex(force ? undefined : state.notesEtag);
+    if (res.notModified) return state.index;
+    state.index = res.notes;
+    state.indexSha = res.sha;
+    state.notesEtag = res.etag || "";
     renderList();
-    return notes;
+    return state.index;
   }
 
   async function flushTitle() {
@@ -1882,6 +2645,7 @@
     state.current = { id };
     state.rev = note.rev;
     state.noteSha = note.sha || null;
+    state.noteEtag = note.etag || "";
     state.saved = plain;
     state.conflict = null;
     state.locked = false;
@@ -1896,6 +2660,7 @@
     setStatus("ok", "已同步");
     updateCryptoBtn();
     state.loaded = true;
+    rememberNote(id);
     renderList();
     setHash(id, push === true);
     closeSidebar();
@@ -1921,16 +2686,11 @@
     clearTimeout(state.titleTimer);
 
     closeViewer();
-    state.media = { noteId: id, images: [], sha: null, sig: "" };
-    renderGallery();
-
     state.loaded = false;
     setStatus("saving", "载入中");
 
     try {
-      const mediaPromise = readMediaIndex(id).catch(() => null);
-
-      let note = await readNote(id);
+      let note = opts.preload && opts.preload.sha ? opts.preload : await readNote(id);
       if (!note) {
         if (state.index.some((n) => n.id === id)) {
           note = { text: "", rev: 0, updatedAt: 0, sha: null };
@@ -1944,6 +2704,7 @@
       state.current = { id };
       state.rev = note.rev;
       state.noteSha = note.sha || null;
+      state.noteEtag = note.etag || "";
       state.conflict = null;
       state.locked = false;
       state.encrypted = false;
@@ -1962,9 +2723,6 @@
       const plain = await wireToPlain(note.text, note);
 
       applyNote(id, note, title, plain, opts.push === true);
-      mediaPromise.then((media) => {
-        if (media) applyMediaData(id, media);
-      });
     } catch (err) {
       if (err.message === "locked") return;
       if (err.status === 401) {
@@ -2005,8 +2763,6 @@
     state.encrypted = false;
     state.index = [entry, ...previous];
     closeViewer();
-    state.media = { noteId: id, images: [], sha: null, sig: "" };
-    renderGallery();
     applyNote(id, { text: "", rev: 0, updatedAt: now, sha: null }, title, "", opts.push !== false);
 
     if (opts.focusTitle) {
@@ -2098,12 +2854,11 @@
       console.error("delete file failed:", err);
     }
 
+    dropLegacyAlbumEntries(id).catch(() => {});
     cleanupMedia(id).catch(() => {});
 
     if (state.current && state.current.id === id) {
       closeViewer();
-      state.media = { noteId: null, images: [], sha: null, sig: "" };
-      renderGallery();
       state.current = null;
       state.loaded = false;
       if (state.index.length) {
@@ -2153,6 +2908,7 @@
 
       state.rev = note.rev;
       state.noteSha = note.sha;
+      state.noteEtag = "";
       state.saved = sent;
       state.conflict = null;
       hideBanner();
@@ -2220,6 +2976,7 @@
     }
     state.rev = note.rev;
     state.noteSha = note.sha || null;
+    state.noteEtag = note.etag || "";
     state.saved = plain;
     state.conflict = null;
     hideBanner();
@@ -2229,40 +2986,83 @@
   }
 
   async function poll() {
-    if (!state.loaded || state.saving || state.creating || state.locked || !state.token || !state.current) return;
+    if (!state.token || document.hidden) return;
+
+    if (state.view === "album") {
+      if (state.uploading || state.album.loading) return;
+      try {
+        const res = await readAlbumIndex(state.album.etag);
+        if (res.notModified || res.missing) return;
+        state.album.etag = res.etag || "";
+        if (JSON.stringify(res.images) === JSON.stringify(state.album.images)) return;
+        state.album = { images: res.images, sha: res.sha, etag: res.etag || "", loaded: true, loading: false };
+        renderAlbum();
+      } catch (err) {
+        if (err.status === 401) {
+          forgetToken();
+          showLogin("登录已失效，请重新输入 Token");
+        } else if (err.status === 403) {
+          setStatus("err", "GitHub 限流");
+        }
+      }
+      return;
+    }
+
+    if (state.view === "files") {
+      if (state.uploading || state.files.loading) return;
+      try {
+        const res = await readFilesIndex(state.files.etag);
+        if (res.notModified || res.missing) return;
+        state.files.etag = res.etag || "";
+        if (JSON.stringify(res.items) === JSON.stringify(state.files.items)) return;
+        state.files = { items: res.items, sha: res.sha, etag: res.etag || "", loaded: true, loading: false };
+        renderFiles();
+      } catch (err) {
+        if (err.status === 401) {
+          forgetToken();
+          showLogin("登录已失效，请重新输入 Token");
+        } else if (err.status === 403) {
+          setStatus("err", "GitHub 限流");
+        }
+      }
+      return;
+    }
+
+    if (!state.loaded || state.saving || state.creating || state.locked || !state.current) return;
     const noteId = state.current.id;
 
     try {
-      const mediaPromise = readMediaIndex(noteId).catch(() => null);
-      const [idx, note, media] = await Promise.all([
-        readIndex(),
-        readNote(noteId),
-        mediaPromise,
+      const [idx, note] = await Promise.all([
+        readIndex(state.notesEtag),
+        readNote(noteId, state.noteEtag),
       ]);
 
-      state.index = idx.notes;
-      state.indexSha = idx.sha;
-      renderList();
+      if (!idx.notModified) {
+        state.index = idx.notes;
+        state.indexSha = idx.sha;
+        state.notesEtag = idx.etag || "";
+        renderList();
+      }
 
-      if (!idx.notes.some((n) => n.id === noteId)) {
+      if (!state.index.some((n) => n.id === noteId)) {
         state.loaded = false;
-        if (idx.notes.length) {
-          await selectNote(idx.notes[0].id, { force: true });
+        if (state.index.length) {
+          await selectNote(state.index[0].id, { force: true });
         } else {
           await createNote("我的笔记", { push: false });
         }
         return;
       }
 
-      applyMediaData(noteId, media);
-
       if (!note) {
-        if (state.index.some((n) => n.id === noteId)) return;
         state.loaded = false;
         if (state.index.length) await selectNote(state.index[0].id, { force: true });
         else await createNote("我的笔记", { push: false });
         return;
       }
+      if (note.notModified) return;
+
+      state.noteEtag = note.etag || "";
 
       if (note.rev > state.rev) {
         if (isDirty()) {
@@ -2308,13 +3108,43 @@
   }
 
   async function start() {
+    const cached = cachedNotes();
+    if (cached.length) {
+      state.index = cached;
+      renderList();
+    }
+
+    const route = routeView();
+    setView(route.view, { skipLoad: true });
     setStatus("saving", "连接中");
 
-    const { notes, sha } = await readIndex();
-    state.index = notes;
-    state.indexSha = sha;
-    renderList();
+    const cachedPinned = cached.find((n) => n.pinned);
+    const prefetchId =
+      route.view === "note" ? hashId() || (cachedPinned && cachedPinned.id) || lastNoteId() : "";
 
+    // 索引和「上次打开的笔记」同时请求，内容不用等索引回来再排队
+    const [idxRes, early] = await Promise.all([
+      readIndex(state.notesEtag),
+      prefetchId ? readNote(prefetchId).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    if (!idxRes.notModified) {
+      state.index = idxRes.notes;
+      state.indexSha = idxRes.sha;
+      state.notesEtag = idxRes.etag || "";
+      renderList();
+    }
+
+    if (route.view === "album") {
+      await loadAlbum(true);
+      return;
+    }
+    if (route.view === "files") {
+      await loadFiles(true);
+      return;
+    }
+
+    const notes = state.index;
     if (!notes.length) {
       await createNote("我的笔记", { push: false });
       return;
@@ -2322,13 +3152,17 @@
 
     const pinned = notes.find((n) => n.pinned);
     const wanted = hashId();
+    const last = lastNoteId();
     const id = pinned
       ? pinned.id
       : wanted && notes.some((n) => n.id === wanted)
         ? wanted
-        : notes[0].id;
+        : last && notes.some((n) => n.id === last)
+          ? last
+          : notes[0].id;
 
-    await selectNote(id, { force: true, push: false });
+    const preload = early && early.sha && prefetchId === id ? early : undefined;
+    await selectNote(id, { force: true, push: false, preload });
   }
 
   async function boot() {
@@ -2406,6 +3240,7 @@
   /* ---------- 事件 ---------- */
 
   newNoteBtn.addEventListener("click", () => {
+    setView("note", { skipLoad: true });
     createNote("新笔记", { push: true, focusTitle: true }).catch((err) => {
       if (err.status === 401) {
         forgetToken();
@@ -2416,9 +3251,37 @@
     });
   });
 
-  addImagesBtn.addEventListener("click", () => {
-    if (state.uploading || state.creating || !state.current) return;
-    imageInput.click();
+  appNav.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-view]");
+    if (!btn) return;
+    const view = btn.dataset.view;
+
+    if (view === "note") {
+      const id = state.current ? state.current.id : state.index[0] && state.index[0].id;
+      history.replaceState(null, "", id ? "#/n/" + id : location.pathname + location.search);
+      setView("note");
+      return;
+    }
+
+    location.hash = view === "album" ? "#/album" : "#/files";
+    setView(view);
+  });
+
+  window.addEventListener("hashchange", () => {
+    const route = routeView();
+    if (route.view === "note") {
+      setView("note", { skipLoad: true });
+      const id = hashId();
+      if (id && (!state.current || state.current.id !== id)) selectNote(id, { force: true });
+    } else {
+      setView(route.view);
+    }
+  });
+
+  viewUpload.addEventListener("click", () => {
+    if (state.uploading) return;
+    if (state.view === "album") imageInput.click();
+    else if (state.view === "files") fileInput.click();
   });
 
   imageInput.addEventListener("change", () => {
@@ -2427,53 +3290,116 @@
     if (files.length) uploadImages(files);
   });
 
-  gallery.addEventListener("click", (e) => {
+  fileInput.addEventListener("change", () => {
+    const files = Array.from(fileInput.files || []);
+    fileInput.value = "";
+    if (files.length) uploadFiles(files);
+  });
+
+  albumGrid.addEventListener("click", (e) => {
+    const card = e.target.closest(".thumb");
+    if (!card) return;
+    const img = state.album.images.find((x) => x.id === card.dataset.id);
+    if (!img) return;
+
     const action = e.target.closest(".thumb-btn");
     if (action) {
       e.stopPropagation();
-      const card = action.closest(".thumb");
-      const img = card && state.media.images.find((x) => x.id === card.dataset.id);
-      if (!img) return;
-
       if (action.dataset.act === "download") {
-        if (coarsePointer) {
-          openViewer(img);
-          return;
-        }
-        const pic = card.querySelector("img");
-        const name = safeFileName(img.name || "photo.jpg");
-        if (pic && pic.src.startsWith("blob:")) {
-          triggerDownload(pic.src, name);
-          showToast("已开始下载：" + name);
-        } else {
-          openViewer(img);
-        }
-      } else {
-        deleteImage(img);
+        loadImageBlob(img, false)
+          .then((blob) => {
+            const name = safeFileName(img.name || "image.jpg");
+            if (coarsePointer && navigator.canShare) {
+              const file = new File([blob], name, { type: img.type || "image/jpeg" });
+              if (navigator.canShare({ files: [file] })) {
+                navigator.share({ files: [file], title: name }).catch(() => {});
+                return;
+              }
+            }
+            triggerDownload(blobUrl(mediaKey(img, false), blob), name);
+            showToast("已开始下载：" + name);
+          })
+          .catch(() => showToast("图片加载失败"));
+        return;
       }
+      deleteAlbumImage(img);
       return;
     }
 
-    const card = e.target.closest(".thumb");
-    if (!card) return;
-    const img = state.media.images.find((x) => x.id === card.dataset.id);
-    if (img) openViewer(img);
+    openViewer(img);
   });
 
-  gallery.addEventListener("keydown", (e) => {
+  albumGrid.addEventListener("keydown", (e) => {
     if (e.target.closest(".thumb-btn")) return;
     if (e.key !== "Enter" && e.key !== " ") return;
     const card = e.target.closest(".thumb");
     if (!card) return;
     e.preventDefault();
-    const img = state.media.images.find((x) => x.id === card.dataset.id);
+    const img = state.album.images.find((x) => x.id === card.dataset.id);
     if (img) openViewer(img);
   });
+
+  fileListEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const row = btn.closest(".file-row");
+    const entry = row && state.files.items.find((x) => x.id === row.dataset.id);
+    if (!entry) return;
+    if (btn.dataset.act === "open") openFileEntry(entry);
+    else deleteFileEntry(entry);
+  });
+
+  fileViewClose.addEventListener("click", closeFileView);
+
+  fileSaveBtn.addEventListener("click", () => {
+    const current = state.fileView;
+    if (!current) return;
+    triggerDownload(URL.createObjectURL(current.blob), safeFileName(current.entry.name));
+    showToast("已开始下载：" + current.entry.name);
+  });
+
+  fileCopyBtn.addEventListener("click", async () => {
+    const current = state.fileView;
+    if (!current) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(current.text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = current.text;
+        document.body.append(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast("已复制内容");
+    } catch (err) {
+      showToast("复制失败，请手动选择");
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !fileView.hidden) closeFileView();
+  });
+
+  for (const [el, upload] of [[viewAlbum, uploadImages], [viewFiles, uploadFiles]]) {
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      el.classList.add("drop");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drop"));
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.classList.remove("drop");
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      if (files.length) upload(files);
+    });
+  }
 
   viewerClose.addEventListener("click", closeViewer);
   viewerDownload.addEventListener("click", downloadViewerImage);
   viewerDelete.addEventListener("click", () => {
-    if (state.viewerImage) deleteImage(state.viewerImage.img);
+    if (state.viewerImage) deleteAlbumImage(state.viewerImage.img);
   });
   viewerPrev.addEventListener("click", () => viewerStep(-1));
   viewerNext.addEventListener("click", () => viewerStep(1));
@@ -2505,7 +3431,7 @@
     if (e.key === "Delete" || e.key === "Backspace") {
       if (state.viewerImage) {
         e.preventDefault();
-        deleteImage(state.viewerImage.img);
+        deleteAlbumImage(state.viewerImage.img);
       }
     }
   });
@@ -2535,7 +3461,10 @@
     }
 
     const item = e.target.closest(".note-item");
-    if (item) selectNote(item.dataset.id, { push: true });
+    if (item) {
+      if (state.view !== "note") setView("note", { skipLoad: true });
+      selectNote(item.dataset.id, { push: true });
+    }
   });
 
   titleInput.addEventListener("input", () => {
@@ -2652,9 +3581,21 @@
     titleInput.value = "";
     noteList.textContent = "";
     closeViewer();
+    closeFileView();
     revokeMediaCache();
-    state.media = { noteId: null, images: [], sha: null, sig: "" };
-    renderGallery();
+    state.album = { images: [], sha: null, etag: "", loaded: false, loading: false };
+    state.files = { items: [], sha: null, etag: "", loaded: false, loading: false };
+    state.notesEtag = "";
+    state.noteEtag = "";
+    albumGrid.textContent = "";
+    fileListEl.textContent = "";
+    albumEmpty.hidden = false;
+    filesEmpty.hidden = false;
+    setView("note", { skipLoad: true });
+    try {
+      localStorage.removeItem(NOTES_CACHE);
+      localStorage.removeItem(LAST_NOTE);
+    } catch (err) { /* ignore */ }
     hideBanner();
     bannerActions.hidden = false;
     updateCount();

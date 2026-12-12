@@ -1,7 +1,7 @@
 {
   "name": "共享便签",
   "short_name": "共享便签",
-  "description": "手机与电脑之间同步一段文本",
+  "description": "手机与电脑之间传便签、图片和小文件",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
