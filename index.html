@@ -725,6 +725,7 @@
       <input id="title" class="title-input" placeholder="无标题" autocomplete="off">
       <span id="viewName" class="view-name" hidden>相册</span>
       <button id="clearText" class="mini-btn" type="button" title="清空文本">清空</button>
+      <button id="albumClear" class="mini-btn" type="button" hidden>清空</button>
       <button id="filesClear" class="mini-btn" type="button" hidden>清空</button>
       <button id="viewUpload" class="mini-btn" type="button" hidden>＋ 图片</button>
       <div id="status" class="status" title="连接中" aria-label="连接中"><i></i></div>
@@ -908,6 +909,7 @@
   const toastAction = $("#toastAction");
   const filesClear = $("#filesClear");
   const clearText = $("#clearText");
+  const albumClear = $("#albumClear");
   const viewer = $("#viewer");
   const viewerImg = $("#viewerImg");
   const viewerName = $("#viewerName");
@@ -983,6 +985,8 @@
     fileHidden: new Set(),
     pendingDelete: null,
     pendingClear: null,
+    albumHidden: new Set(),
+    pendingAlbumDelete: null,
     notesEtag: "",
     noteEtag: "",
   };
@@ -2118,11 +2122,12 @@
   }
 
   function renderAlbum() {
-    const images = state.album.images || [];
+    const images = (state.album.images || []).filter((x) => !state.albumHidden.has(x.id));
     if (state.view === "album") {
       viewName.textContent = "相册" + (images.length ? " " + images.length : "");
     }
     albumEmpty.hidden = images.length > 0;
+    albumClear.hidden = state.view !== "album" || images.length === 0;
     albumGrid.textContent = "";
 
     const frag = document.createDocumentFragment();
@@ -2188,11 +2193,22 @@
     return blob;
   }
 
-  async function deleteAlbumImage(img) {
-    if (!confirm("删除这张图片？")) return;
+  let albumDeleteChain = Promise.resolve();
+
+  async function runAlbumDeleteBatch(images) {
+    const ids = new Set(images.map((x) => x.id));
 
     try {
-      await mutateAlbum((images) => images.filter((x) => x.id !== img.id));
+      await mutateAlbum((list) => list.filter((x) => !ids.has(x.id)));
+    } catch (err) {
+      for (const img of images) state.albumHidden.delete(img.id);
+      renderAlbum();
+      handleApiError(err, "删除失败");
+      return;
+    }
+
+    for (const img of images) {
+      state.albumHidden.delete(img.id);
 
       const paths = [albumPath(img)];
       if (img.thumbPath) paths.push(img.thumbPath);
@@ -2218,11 +2234,61 @@
       }
 
       if (state.viewerImage && state.viewerImage.img.id === img.id) closeViewer();
-      renderAlbum();
-      showToast("已删除图片");
-    } catch (err) {
-      handleApiError(err, "删除失败");
     }
+    renderAlbum();
+  }
+
+  function queueAlbumDelete(images) {
+    albumDeleteChain = albumDeleteChain.then(() => runAlbumDeleteBatch(images)).catch(() => {});
+    return albumDeleteChain;
+  }
+
+  /** 先从网格隐藏，6 秒后真正删除；期间可撤销 */
+  function scheduleAlbumDelete(images, label) {
+    if (!images.length) return;
+
+    if (state.pendingAlbumDelete) {
+      const previous = state.pendingAlbumDelete;
+      clearTimeout(previous.timer);
+      state.pendingAlbumDelete = null;
+      queueAlbumDelete(previous.images);
+    }
+
+    const ids = new Set(images.map((x) => x.id));
+    for (const id of ids) state.albumHidden.add(id);
+    renderAlbum();
+
+    if (state.viewerImage && ids.has(state.viewerImage.img.id)) closeViewer();
+
+    const timer = setTimeout(() => {
+      state.pendingAlbumDelete = null;
+      queueAlbumDelete(images);
+    }, 6000);
+
+    state.pendingAlbumDelete = { images, ids, timer };
+    showToast(label, 6000, { label: "撤销", run: undoPendingAlbumDelete });
+  }
+
+  function undoPendingAlbumDelete() {
+    const pending = state.pendingAlbumDelete;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    state.pendingAlbumDelete = null;
+    for (const id of pending.ids) state.albumHidden.delete(id);
+    renderAlbum();
+    showToast("已撤销");
+  }
+
+  function deleteAlbumImage(img) {
+    if (state.uploading) return;
+    scheduleAlbumDelete([img], "已删除「" + (img.name || "图片") + "」");
+  }
+
+  function clearAllImages() {
+    if (state.uploading) return;
+    const images = state.album.images.filter((x) => !state.albumHidden.has(x.id));
+    if (!images.length) return;
+    scheduleAlbumDelete(images, "已删除全部 " + images.length + " 张图片");
   }
 
   /* ---------- 图片查看器 ---------- */
@@ -2931,9 +2997,12 @@
     if (!isNote) closeMenu();
 
     filesClear.hidden = true;
+    albumClear.hidden = true;
     if (view === "album") {
-      viewName.textContent = "相册" + (state.album.images.length ? " " + state.album.images.length : "");
+      const visible = state.album.images.filter((x) => !state.albumHidden.has(x.id));
+      viewName.textContent = "相册" + (visible.length ? " " + visible.length : "");
       viewUpload.textContent = "＋ 图片";
+      albumClear.hidden = visible.length === 0;
       if (!opts.skipLoad) loadAlbum();
       return;
     }
@@ -3750,6 +3819,7 @@
   });
 
   clearText.addEventListener("click", clearNoteText);
+  albumClear.addEventListener("click", clearAllImages);
 
   filesClear.addEventListener("click", clearAllFiles);
 
@@ -4065,6 +4135,9 @@
     if (state.pendingDelete) clearTimeout(state.pendingDelete.timer);
     state.pendingDelete = null;
     state.fileHidden.clear();
+    if (state.pendingAlbumDelete) clearTimeout(state.pendingAlbumDelete.timer);
+    state.pendingAlbumDelete = null;
+    state.albumHidden.clear();
     state.notesEtag = "";
     state.noteEtag = "";
     albumGrid.textContent = "";
