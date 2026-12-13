@@ -419,6 +419,18 @@
     box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
   }
   .toast[hidden] { display: none; }
+  .toast { display: flex; align-items: center; gap: 10px; }
+  #toastText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .toast-action {
+    flex: none;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
 
   /* 弹层 */
   .overlay {
@@ -712,6 +724,7 @@
       <button id="toggleSidebar" class="icon-btn mobile-only" type="button" title="笔记列表">☰</button>
       <input id="title" class="title-input" placeholder="无标题" autocomplete="off">
       <span id="viewName" class="view-name" hidden>相册</span>
+      <button id="filesClear" class="mini-btn" type="button" hidden>清空</button>
       <button id="viewUpload" class="mini-btn" type="button" hidden>＋ 图片</button>
       <div id="status" class="status" title="连接中" aria-label="连接中"><i></i></div>
       <button id="menuBtn" class="icon-btn" type="button" title="菜单">⋯</button>
@@ -793,7 +806,10 @@
     <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
   </div>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction" class="toast-action" type="button" hidden></button>
+  </div>
 
   <div id="login" class="overlay" hidden>
     <form id="loginForm" class="card">
@@ -887,6 +903,9 @@
   const progressLabel = $("#progressLabel");
   const progressPct = $("#progressPct");
   const progressBar = $("#progressBar");
+  const toastText = $("#toastText");
+  const toastAction = $("#toastAction");
+  const filesClear = $("#filesClear");
   const viewer = $("#viewer");
   const viewerImg = $("#viewerImg");
   const viewerName = $("#viewerName");
@@ -959,6 +978,8 @@
     album: { images: [], sha: null, etag: "", loaded: false, loading: false },
     files: { items: [], sha: null, etag: "", loaded: false, loading: false },
     fileView: null,
+    fileHidden: new Set(),
+    pendingDelete: null,
     notesEtag: "",
     noteEtag: "",
   };
@@ -1639,13 +1660,31 @@
 
   let toastTimer = 0;
 
-  function showToast(text, ms) {
-    toast.textContent = text;
+  function showToast(text, ms, action) {
+    toastText.textContent = text;
+
+    if (action) {
+      toastAction.hidden = false;
+      toastAction.textContent = action.label;
+      toastAction.onclick = () => {
+        hideToast();
+        action.run();
+      };
+    } else {
+      toastAction.hidden = true;
+      toastAction.onclick = null;
+    }
+
     toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.hidden = true;
     }, ms || 2400);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toast.hidden = true;
   }
 
   /* ---------- 通用：错误提示 / 本地缓存 ---------- */
@@ -2348,11 +2387,12 @@
   }
 
   function renderFiles() {
-    const items = state.files.items || [];
+    const items = (state.files.items || []).filter((x) => !state.fileHidden.has(x.id));
     if (state.view === "files") {
       viewName.textContent = "文件" + (items.length ? " " + items.length : "");
     }
     filesEmpty.hidden = items.length > 0;
+    filesClear.hidden = state.view !== "files" || items.length === 0;
     fileListEl.textContent = "";
 
     const frag = document.createDocumentFragment();
@@ -2475,26 +2515,83 @@
     }
   }
 
-  async function deleteFileEntry(entry) {
-    if (!confirm("删除「" + entry.name + "」？")) return;
+  let deleteChain = Promise.resolve();
+
+  async function runDeleteBatch(entries) {
+    const ids = new Set(entries.map((e) => e.id));
 
     try {
-      await mutateFiles((items) => items.filter((x) => x.id !== entry.id));
+      await mutateFiles((items) => items.filter((x) => !ids.has(x.id)));
+    } catch (err) {
+      for (const entry of entries) state.fileHidden.delete(entry.id);
+      renderFiles();
+      handleApiError(err, "删除失败");
+      return;
+    }
 
+    for (const entry of entries) {
+      state.fileHidden.delete(entry.id);
       try {
         const sha = entry.sha || (await ghGetFile(filePath(entry)) || {}).sha;
         if (sha) await ghDeleteFile(filePath(entry), sha, "file: delete");
       } catch (err) {
         console.error("delete file failed:", err);
       }
-
       cacheDrop("file:" + (entry.sha || entry.id));
       if (state.fileView && state.fileView.entry.id === entry.id) closeFileView();
-      renderFiles();
-      showToast("已删除文件");
-    } catch (err) {
-      handleApiError(err, "删除失败");
     }
+    renderFiles();
+  }
+
+  function queueDelete(entries) {
+    deleteChain = deleteChain.then(() => runDeleteBatch(entries)).catch(() => {});
+    return deleteChain;
+  }
+
+  /** 先从界面隐藏，6 秒后真正删除；期间可以撤销 */
+  function scheduleFileDelete(entries, label) {
+    if (!entries.length) return;
+
+    if (state.pendingDelete) {
+      const previous = state.pendingDelete;
+      clearTimeout(previous.timer);
+      state.pendingDelete = null;
+      queueDelete(previous.entries);
+    }
+
+    const ids = new Set(entries.map((e) => e.id));
+    for (const id of ids) state.fileHidden.add(id);
+    renderFiles();
+
+    const timer = setTimeout(() => {
+      state.pendingDelete = null;
+      queueDelete(entries);
+    }, 6000);
+
+    state.pendingDelete = { entries, ids, timer };
+    showToast(label, 6000, { label: "撤销", run: undoPendingDelete });
+  }
+
+  function undoPendingDelete() {
+    const pending = state.pendingDelete;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    state.pendingDelete = null;
+    for (const id of pending.ids) state.fileHidden.delete(id);
+    renderFiles();
+    showToast("已撤销");
+  }
+
+  function deleteFileEntry(entry) {
+    if (state.uploading) return;
+    scheduleFileDelete([entry], "已删除「" + entry.name + "」");
+  }
+
+  function clearAllFiles() {
+    if (state.uploading) return;
+    const entries = state.files.items.filter((x) => !state.fileHidden.has(x.id));
+    if (!entries.length) return;
+    scheduleFileDelete(entries, "已删除全部 " + entries.length + " 个文件");
   }
 
   async function uploadFiles(fileList) {
@@ -2828,6 +2925,7 @@
     viewFiles.hidden = view !== "files";
     if (!isNote) closeMenu();
 
+    filesClear.hidden = true;
     if (view === "album") {
       viewName.textContent = "相册" + (state.album.images.length ? " " + state.album.images.length : "");
       viewUpload.textContent = "＋ 图片";
@@ -2835,8 +2933,10 @@
       return;
     }
     if (view === "files") {
-      viewName.textContent = "文件" + (state.files.items.length ? " " + state.files.items.length : "");
+      const visible = state.files.items.filter((x) => !state.fileHidden.has(x.id));
+      viewName.textContent = "文件" + (visible.length ? " " + visible.length : "");
       viewUpload.textContent = "＋ 文件";
+      filesClear.hidden = visible.length === 0;
       if (!opts.skipLoad) loadFiles();
       return;
     }
@@ -3595,6 +3695,8 @@
     }
   });
 
+  filesClear.addEventListener("click", clearAllFiles);
+
   viewUpload.addEventListener("click", () => {
     if (state.uploading) return;
     if (state.view === "album") imageInput.click();
@@ -3903,6 +4005,9 @@
     revokeMediaCache();
     state.album = { images: [], sha: null, etag: "", loaded: false, loading: false };
     state.files = { items: [], sha: null, etag: "", loaded: false, loading: false };
+    if (state.pendingDelete) clearTimeout(state.pendingDelete.timer);
+    state.pendingDelete = null;
+    state.fileHidden.clear();
     state.notesEtag = "";
     state.noteEtag = "";
     albumGrid.textContent = "";
