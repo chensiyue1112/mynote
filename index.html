@@ -744,7 +744,7 @@
     <section id="viewFiles" class="view" hidden>
       <div id="fileList" class="file-list"></div>
       <div id="filesEmpty" class="empty">
-        <div><b>还没有文件</b>点右上角「＋ 文件」，或把文件直接拖进来。支持 .md、.txt 等小文件。</div>
+        <div><b>还没有文件</b>点右上角「＋ 文件」，或把文件直接拖进来。支持 .md、.txt 等，单个不超过 20MB。</div>
       </div>
       <input id="fileInput" type="file" multiple hidden>
     </section>
@@ -907,7 +907,8 @@
   const MEDIA_CACHE = "sync-media-v1";
   const NOTES_CACHE = "sync_notes_cache";
   const LAST_NOTE = "sync_last_note";
-  const MAX_FILE = 2 * 1024 * 1024;
+  const MAX_FILE = 20 * 1024 * 1024;
+  const GIT_API_THRESHOLD = 1024 * 1024;
   const POLL_MS = 10000;
   const SAVE_DEBOUNCE = 800;
   const TITLE_DEBOUNCE = 800;
@@ -1629,13 +1630,13 @@
 
   let toastTimer = 0;
 
-  function showToast(text) {
+  function showToast(text, ms) {
     toast.textContent = text;
     toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.hidden = true;
-    }, 2400);
+    }, ms || 2400);
   }
 
   /* ---------- 通用：错误提示 / 本地缓存 ---------- */
@@ -1816,6 +1817,107 @@
           xhr.send(payload);
         }),
     );
+  }
+
+  async function ghGit(method, path, body) {
+    const res = await ghFetch(
+      "https://api.github.com/repos/" + GH.owner + "/" + GH.repo + path,
+      {
+        method,
+        headers: { ...ghHeaders(), "content-type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      },
+      60000,
+    );
+    if (res.status === 401) throw { status: 401 };
+    if (res.status === 403) throw { status: 403 };
+    if (res.status === 404) throw { status: 404 };
+    if (!res.ok) {
+      let detail = "";
+      try {
+        detail = (await res.json()).message || "";
+      } catch (err) { /* ignore */ }
+      throw { status: res.status, message: detail };
+    }
+    return res.json();
+  }
+
+  /** 上传 blob，用 XHR 拿发送进度；占整体进度的 90% */
+  function ghPostBlob(base64, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "https://api.github.com/repos/" + GH.owner + "/" + GH.repo + "/git/blobs");
+      xhr.setRequestHeader("accept", "application/vnd.github+json");
+      xhr.setRequestHeader("authorization", "Bearer " + state.token);
+      xhr.setRequestHeader("x-github-api-version", "2022-11-28");
+      xhr.setRequestHeader("content-type", "application/json");
+      xhr.timeout = 120000;
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) onProgress((e.loaded / e.total) * 0.9);
+      };
+
+      xhr.onload = () => {
+        if (xhr.status === 401) return reject({ status: 401 });
+        if (xhr.status === 403) return reject({ status: 403 });
+        if (xhr.status < 200 || xhr.status >= 300) {
+          let detail = "";
+          try {
+            detail = (JSON.parse(xhr.responseText) || {}).message || "";
+          } catch (err) { /* ignore */ }
+          return reject({ status: xhr.status, message: detail });
+        }
+        try {
+          resolve(JSON.parse(xhr.responseText).sha);
+        } catch (err) {
+          reject({ status: 500, message: "返回内容异常" });
+        }
+      };
+
+      xhr.onerror = () => reject({ status: 0, message: "网络中断，请重试" });
+      xhr.ontimeout = () => reject({ status: 0, message: "上传超时，请重试" });
+      xhr.send(JSON.stringify({ content: base64, encoding: "base64" }));
+    });
+  }
+
+  /**
+   * 大文件走 Git Data API：先建 blob，再基于当前分支建 tree/commit，最后移动 ref。
+   * 这条路径没有 contents 接口的单文件大小限制。
+   */
+  async function ghPutBlobLarge(path, blob, message, onProgress) {
+    const base64 = bytesToB64(new Uint8Array(await blob.arrayBuffer()));
+    const blobSha = await ghPostBlob(base64, onProgress);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ref = await ghGit("GET", "/git/ref/heads/" + GH.branch);
+      const parent = ref.object.sha;
+      const commit = await ghGit("GET", "/git/commits/" + parent);
+
+      const tree = await ghGit("POST", "/git/trees", {
+        base_tree: commit.tree.sha,
+        tree: [{ path, mode: "100644", type: "blob", sha: blobSha }],
+      });
+
+      const next = await ghGit("POST", "/git/commits", {
+        message,
+        tree: tree.sha,
+        parents: [parent],
+      });
+
+      try {
+        await ghGit("PATCH", "/git/refs/heads/" + GH.branch, {
+          sha: next.sha,
+          force: false,
+        });
+        if (onProgress) onProgress(1);
+        return { sha: blobSha };
+      } catch (err) {
+        // 另一端刚好提交，分支前进导致 ref 非快进；重试一次提交链
+        if ((err.status === 409 || err.status === 422) && attempt === 0) continue;
+        throw err;
+      }
+    }
+    return { sha: blobSha };
   }
 
   function revokeMediaCache() {
@@ -2396,26 +2498,35 @@
     setStatus("saving", "上传文件");
     const total = files.length;
     const entries = [];
+    const skipped = [];
 
     try {
       for (let i = 0; i < total; i++) {
         const file = files[i];
 
         if (file.size > MAX_FILE) {
-          showToast(file.name + " 超过 2MB，已跳过");
+          skipped.push(file.name);
           continue;
         }
 
         const id = randomId();
         const name = safeFileName(file.name || "file");
         const path = FILES_DIR + "/" + id + "-" + name;
-        const base64 = bytesToB64(new Uint8Array(await file.arrayBuffer()));
         const label = "上传 " + (i + 1) + "/" + total + " · " + name;
 
         showProgress(label, -1);
-        const saved = await ghPutBase64Progress(path, base64, null, "file: upload", (p) => {
-          showProgress(label, (i + p) / total);
-        });
+
+        let saved;
+        if (file.size > GIT_API_THRESHOLD) {
+          saved = await ghPutBlobLarge(path, file, "file: upload", (p) => {
+            showProgress(label, (i + p) / total);
+          });
+        } else {
+          const base64 = bytesToB64(new Uint8Array(await file.arrayBuffer()));
+          saved = await ghPutBase64Progress(path, base64, null, "file: upload", (p) => {
+            showProgress(label, (i + p) / total);
+          });
+        }
 
         entries.push({
           id,
@@ -2430,9 +2541,22 @@
         mediaBlobs.set("file:" + (saved.sha || id), file);
       }
 
-      if (entries.length) await mutateFiles((items) => [...entries, ...items]);
-      setStatus("ok", "已同步");
-      showToast(entries.length > 1 ? "已上传 " + entries.length + " 个文件" : "已上传文件");
+      if (entries.length) {
+        await mutateFiles((items) => [...entries, ...items]);
+        setStatus("ok", "已同步");
+        showToast(entries.length > 1 ? "已上传 " + entries.length + " 个文件" : "已上传文件");
+      }
+
+      if (skipped.length) {
+        showToast(
+          skipped.length === 1
+            ? skipped[0] + " 超过 20MB，未上传"
+            : skipped.length + " 个文件超过 20MB，未上传",
+          6000,
+        );
+      } else if (!entries.length) {
+        showToast("没有可上传的文件", 4000);
+      }
     } catch (err) {
       console.error("upload files failed:", err);
       setStatus("err", "上传失败");
