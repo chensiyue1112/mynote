@@ -724,6 +724,7 @@
       <button id="toggleSidebar" class="icon-btn mobile-only" type="button" title="笔记列表">☰</button>
       <input id="title" class="title-input" placeholder="无标题" autocomplete="off">
       <span id="viewName" class="view-name" hidden>相册</span>
+      <button id="clearText" class="mini-btn" type="button" title="清空文本">清空</button>
       <button id="filesClear" class="mini-btn" type="button" hidden>清空</button>
       <button id="viewUpload" class="mini-btn" type="button" hidden>＋ 图片</button>
       <div id="status" class="status" title="连接中" aria-label="连接中"><i></i></div>
@@ -906,6 +907,7 @@
   const toastText = $("#toastText");
   const toastAction = $("#toastAction");
   const filesClear = $("#filesClear");
+  const clearText = $("#clearText");
   const viewer = $("#viewer");
   const viewerImg = $("#viewerImg");
   const viewerName = $("#viewerName");
@@ -980,6 +982,7 @@
     fileView: null,
     fileHidden: new Set(),
     pendingDelete: null,
+    pendingClear: null,
     notesEtag: "",
     noteEtag: "",
   };
@@ -1005,6 +1008,7 @@
 
   function updateCount() {
     countEl.textContent = docEl.value.length ? docEl.value.length + " 字" : "";
+    clearText.disabled = !docEl.value.length;
   }
 
   function friendlyError(err, fallback) {
@@ -2919,6 +2923,7 @@
     const isNote = view === "note";
     titleInput.hidden = !isNote;
     menuBtn.hidden = !isNote;
+    clearText.hidden = !isNote;
     viewName.hidden = isNote;
     viewUpload.hidden = isNote;
     viewAlbum.hidden = view !== "album";
@@ -3286,10 +3291,59 @@
     }
   }
 
+  /* ---------- 清空文本 ---------- */
+
+  function cancelPendingClear() {
+    if (!state.pendingClear) return false;
+    clearTimeout(state.pendingClear.timer);
+    state.pendingClear = null;
+    return true;
+  }
+
+  function clearNoteText() {
+    if (state.locked) {
+      openCrypto("unlock");
+      return;
+    }
+    if (!docEl.value.length || state.pendingClear) return;
+
+    const original = docEl.value;
+    const scrollTop = docEl.scrollTop;
+    docEl.value = "";
+    docEl.scrollTop = scrollTop;
+    updateCount();
+    setStatus("dirty", "未保存");
+
+    const timer = setTimeout(() => {
+      state.pendingClear = null;
+      save();
+    }, 6000);
+
+    state.pendingClear = { original, timer };
+    showToast("已清空文本", 6000, { label: "撤销", run: undoClearText });
+  }
+
+  function undoClearText() {
+    const pending = state.pendingClear;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    state.pendingClear = null;
+    docEl.value = pending.original;
+    updateCount();
+    setStatus("ok", "已同步");
+    showToast("已撤销");
+  }
+
   /* ---------- 保存 ---------- */
 
   async function save(opts = {}) {
     const force = opts.force === true;
+
+    if (state.pendingClear) {
+      clearTimeout(state.pendingClear.timer);
+      state.pendingClear = null;
+      hideToast();
+    }
 
     if (!state.token || !state.current || state.locked) return false;
     if (state.creating) return false;
@@ -3695,6 +3749,8 @@
     }
   });
 
+  clearText.addEventListener("click", clearNoteText);
+
   filesClear.addEventListener("click", clearAllFiles);
 
   viewUpload.addEventListener("click", () => {
@@ -3897,6 +3953,7 @@
   });
 
   docEl.addEventListener("input", () => {
+    if (cancelPendingClear()) hideToast();
     updateCount();
     scheduleSave();
   });
