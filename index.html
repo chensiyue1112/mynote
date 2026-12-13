@@ -203,6 +203,13 @@
     cursor: pointer;
   }
   .menu button:hover { background: #262e3c; }
+  .menu-version {
+    padding: 8px 10px 4px;
+    border-top: 1px solid var(--line);
+    margin-top: 4px;
+    color: #5f6878;
+    font-size: 11px;
+  }
 
   .banner {
     display: flex;
@@ -715,6 +722,7 @@
         <button id="cryptoBtn" type="button">加密：关</button>
         <button id="syncNow" type="button">立即同步</button>
         <button id="logoutBtn" type="button">退出登录</button>
+        <div class="menu-version">版本 <span id="build"></span></div>
       </div>
     </div>
 
@@ -907,6 +915,7 @@
   const MEDIA_CACHE = "sync-media-v1";
   const NOTES_CACHE = "sync_notes_cache";
   const LAST_NOTE = "sync_last_note";
+  const BUILD = "2026-12-13";
   const MAX_FILE = 20 * 1024 * 1024;
   const GIT_API_THRESHOLD = 1024 * 1024;
   const POLL_MS = 10000;
@@ -2496,6 +2505,10 @@
     state.uploading = true;
     viewUpload.disabled = true;
     setStatus("saving", "上传文件");
+    showToast(
+      files.length > 1 ? "开始上传 " + files.length + " 个文件" : "开始上传：" + files[0].name,
+      2000,
+    );
     const total = files.length;
     const entries = [];
     const skipped = [];
@@ -2654,6 +2667,7 @@
     state.uploading = true;
     viewUpload.disabled = true;
     setStatus("saving", "处理图片");
+    showToast(files.length > 1 ? "开始处理 " + files.length + " 张图片" : "开始处理图片", 2000);
     const total = files.length;
 
     try {
@@ -4005,6 +4019,8 @@
   }
 
   (async function init() {
+    const buildEl = document.getElementById("build");
+    if (buildEl) buildEl.textContent = BUILD;
     await restoreKey();
     updateCryptoBtn();
 
