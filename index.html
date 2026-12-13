@@ -638,6 +638,48 @@
   body[data-view="files"] #banner,
   body[data-view="files"] #doc,
   body[data-view="files"] footer { display: none; }
+
+  /* ---------- 上传进度 ---------- */
+  .progress {
+    position: fixed;
+    left: 50%;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 90;
+    width: min(420px, calc(100vw - 24px));
+    padding: 10px 14px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(27, 32, 42, .98);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
+  }
+  .progress[hidden] { display: none; }
+  .progress-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #progressLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #progressPct { flex: none; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .progress-track { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+  .progress-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 99px;
+    background: var(--accent);
+    transition: width .12s linear;
+  }
+  .progress.indeterminate .progress-fill {
+    width: 35% !important;
+    animation: progressSlide 1.1s ease-in-out infinite;
+  }
+  @keyframes progressSlide {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(320%); }
+  }
 </style>
 </head>
 <body>
@@ -735,6 +777,14 @@
     <pre id="fileViewBody" class="file-view-body"></pre>
   </div>
 
+  <div id="progress" class="progress" hidden>
+    <div class="progress-head">
+      <span id="progressLabel"></span>
+      <span id="progressPct"></span>
+    </div>
+    <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+  </div>
+
   <div id="toast" class="toast" hidden></div>
 
   <div id="login" class="overlay" hidden>
@@ -825,6 +875,10 @@
   const fileCopyBtn = $("#fileCopyBtn");
   const fileSaveBtn = $("#fileSaveBtn");
   const fileViewClose = $("#fileViewClose");
+  const progressEl = $("#progress");
+  const progressLabel = $("#progressLabel");
+  const progressPct = $("#progressPct");
+  const progressBar = $("#progressBar");
   const viewer = $("#viewer");
   const viewerImg = $("#viewerImg");
   const viewerName = $("#viewerName");
@@ -1679,6 +1733,91 @@
     caches.open(MEDIA_CACHE).then((cache) => cache.delete(cacheKeyFor(key))).catch(() => {});
   }
 
+  let progressShownAt = 0;
+
+  function showProgress(label, ratio) {
+    if (progressEl.hidden) progressShownAt = Date.now();
+    progressEl.hidden = false;
+    progressLabel.textContent = label;
+
+    if (ratio < 0) {
+      progressEl.classList.add("indeterminate");
+      progressPct.textContent = "";
+      return;
+    }
+
+    progressEl.classList.remove("indeterminate");
+    const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+    progressPct.textContent = pct + "%";
+    progressBar.style.width = pct + "%";
+  }
+
+  function hideProgressNow() {
+    progressEl.hidden = true;
+    progressEl.classList.remove("indeterminate");
+    progressBar.style.width = "0%";
+    progressPct.textContent = "";
+    progressLabel.textContent = "";
+  }
+
+  function hideProgress() {
+    const left = 450 - (Date.now() - progressShownAt);
+    if (left > 0) {
+      setTimeout(() => {
+        if (!state.uploading) hideProgressNow();
+      }, left);
+      return;
+    }
+    hideProgressNow();
+  }
+
+  /** 用 XHR 上传，才能拿到真实的发送进度；接口和 fetch 版一致 */
+  function ghPutBase64Progress(path, base64, sha, message, onProgress) {
+    const body = { message, content: base64, branch: GH.branch };
+    if (sha) body.sha = sha;
+    const payload = JSON.stringify(body);
+
+    return serializeWrite(
+      () =>
+        new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("PUT", ghUrl(path));
+          xhr.setRequestHeader("accept", "application/vnd.github+json");
+          xhr.setRequestHeader("authorization", "Bearer " + state.token);
+          xhr.setRequestHeader("x-github-api-version", "2022-11-28");
+          xhr.setRequestHeader("content-type", "application/json");
+          xhr.timeout = 60000;
+
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+          };
+
+          xhr.onload = () => {
+            if (xhr.status === 401) return reject({ status: 401 });
+            if (xhr.status === 403) return reject({ status: 403 });
+            if (xhr.status === 409 || xhr.status === 422) return reject({ status: 409 });
+            if (xhr.status < 200 || xhr.status >= 300) {
+              let detail = "";
+              try {
+                detail = (JSON.parse(xhr.responseText) || {}).message || "";
+              } catch (err) { /* ignore */ }
+              return reject({ status: xhr.status, message: detail });
+            }
+            try {
+              const json = JSON.parse(xhr.responseText);
+              resolve({ sha: (json.content && json.content.sha) || null });
+            } catch (err) {
+              resolve({ sha: null });
+            }
+          };
+
+          xhr.onerror = () => reject({ status: 0, message: "网络中断，请重试" });
+          xhr.ontimeout = () => reject({ status: 0, message: "上传超时，请重试" });
+          xhr.send(payload);
+        }),
+    );
+  }
+
   function revokeMediaCache() {
     for (const url of mediaUrls.values()) {
       try {
@@ -2134,12 +2273,17 @@
       open.className = "mini-btn";
       open.dataset.act = "open";
       open.textContent = "打开";
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "mini-btn";
+      download.dataset.act = "download";
+      download.textContent = "下载";
       const del = document.createElement("button");
       del.type = "button";
       del.className = "mini-btn";
       del.dataset.act = "delete";
       del.textContent = "删除";
-      actions.append(open, del);
+      actions.append(open, download, del);
 
       row.append(badge, main, actions);
       frag.append(row);
@@ -2195,6 +2339,31 @@
     state.fileView = null;
   }
 
+  async function downloadFileEntry(entry) {
+    try {
+      const blob = await loadFileBlob(entry);
+      const name = safeFileName(entry.name);
+      const type = entry.type || blob.type || "application/octet-stream";
+
+      if (coarsePointer && navigator.canShare) {
+        try {
+          const file = new File([blob], name, { type });
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: name }).catch(() => {});
+            return;
+          }
+        } catch (err) { /* fall through */ }
+      }
+
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, name);
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      showToast("已开始下载：" + name);
+    } catch (err) {
+      handleApiError(err, "下载失败");
+    }
+  }
+
   async function deleteFileEntry(entry) {
     if (!confirm("删除「" + entry.name + "」？")) return;
 
@@ -2223,6 +2392,7 @@
     if (!files.length) return;
 
     state.uploading = true;
+    viewUpload.disabled = true;
     setStatus("saving", "上传文件");
     const total = files.length;
     const entries = [];
@@ -2230,7 +2400,6 @@
     try {
       for (let i = 0; i < total; i++) {
         const file = files[i];
-        viewUpload.textContent = "上传 " + (i + 1) + "/" + total;
 
         if (file.size > MAX_FILE) {
           showToast(file.name + " 超过 2MB，已跳过");
@@ -2241,7 +2410,12 @@
         const name = safeFileName(file.name || "file");
         const path = FILES_DIR + "/" + id + "-" + name;
         const base64 = bytesToB64(new Uint8Array(await file.arrayBuffer()));
-        const saved = await ghPutBase64(path, base64, null, "file: upload");
+        const label = "上传 " + (i + 1) + "/" + total + " · " + name;
+
+        showProgress(label, -1);
+        const saved = await ghPutBase64Progress(path, base64, null, "file: upload", (p) => {
+          showProgress(label, (i + p) / total);
+        });
 
         entries.push({
           id,
@@ -2265,8 +2439,8 @@
       showToast(friendlyError(err, "上传失败，请稍后重试"));
     } finally {
       state.uploading = false;
-      viewUpload.textContent = "＋ 文件";
       viewUpload.disabled = false;
+      hideProgress();
       renderFiles();
     }
   }
@@ -2354,40 +2528,45 @@
     }
 
     state.uploading = true;
+    viewUpload.disabled = true;
     setStatus("saving", "处理图片");
     const total = files.length;
 
     try {
       const prepared = [];
       for (let i = 0; i < total; i++) {
-        viewUpload.textContent = "处理 " + (i + 1) + "/" + total;
+        showProgress("处理图片 " + (i + 1) + "/" + total, -1);
         prepared.push(await compressImage(files[i]));
       }
 
       const entries = [];
       for (let i = 0; i < prepared.length; i++) {
-        viewUpload.textContent = "上传 " + (i + 1) + "/" + total;
         const item = prepared[i];
         const id = randomId();
         const path = ALBUM_DIR + "/" + id + ".jpg";
+        const label = "上传图片 " + (i + 1) + "/" + total;
 
-        const full = await ghPutBase64(
+        showProgress(label, -1);
+        const full = await ghPutBase64Progress(
           path,
           bytesToB64(new Uint8Array(await item.blob.arrayBuffer())),
           null,
           "album: upload",
+          (p) => showProgress(label, (i + p * 0.85) / total),
         );
 
         let thumbPath = "";
         if (item.thumb && item.thumb.blob) {
           thumbPath = ALBUM_DIR + "/" + id + ".thumb.jpg";
-          await ghPutBase64(
+          showProgress(label, (i + 0.85) / total);
+          await ghPutBase64Progress(
             thumbPath,
             bytesToB64(new Uint8Array(await item.thumb.blob.arrayBuffer())),
             null,
             "album: thumb",
           );
         }
+        showProgress(label, (i + 1) / total);
 
         entries.push({
           id,
@@ -2412,8 +2591,8 @@
       showToast(friendlyError(err, "上传失败，请稍后重试"));
     } finally {
       state.uploading = false;
-      viewUpload.textContent = "＋ 图片";
       viewUpload.disabled = false;
+      hideProgress();
       renderAlbum();
     }
   }
@@ -3346,6 +3525,7 @@
     const entry = row && state.files.items.find((x) => x.id === row.dataset.id);
     if (!entry) return;
     if (btn.dataset.act === "open") openFileEntry(entry);
+    else if (btn.dataset.act === "download") downloadFileEntry(entry);
     else deleteFileEntry(entry);
   });
 
